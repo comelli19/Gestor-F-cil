@@ -222,7 +222,7 @@ export function ProdutosServicosPage() {
                   ? 'Buscar por código, barras ou nome...'
                   : 'Buscar serviço por código ou nome...'
               }
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
@@ -271,14 +271,14 @@ export function ProdutosServicosPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Código / Produto</th>
-                  <th className="px-5 py-3">Categoria · Marca</th>
-                  <th className="px-5 py-3 text-right">Custo</th>
-                  <th className="px-5 py-3 text-right">Preço de venda</th>
-                  <th className="px-5 py-3 text-right">Margem est.</th>
-                  <th className="px-5 py-3 text-right">Est. mínimo</th>
-                  <th className="px-5 py-3">Situação</th>
-                  <th className="px-5 py-3 text-right">Ações</th>
+                  <th scope="col" className="px-5 py-3">Código / Produto</th>
+                  <th scope="col" className="px-5 py-3">Categoria · Marca</th>
+                  <th scope="col" className="px-5 py-3 text-right">Custo</th>
+                  <th scope="col" className="px-5 py-3 text-right">Preço de venda</th>
+                  <th scope="col" className="px-5 py-3 text-right">Margem est.</th>
+                  <th scope="col" className="px-5 py-3 text-right">Est. mínimo</th>
+                  <th scope="col" className="px-5 py-3">Situação</th>
+                  <th scope="col" className="px-5 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -366,13 +366,13 @@ export function ProdutosServicosPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Código / Serviço</th>
-                  <th className="px-5 py-3">Categoria</th>
-                  <th className="px-5 py-3">Tempo estimado</th>
-                  <th className="px-5 py-3 text-right">Custo estimado</th>
-                  <th className="px-5 py-3 text-right">Preço padrão</th>
-                  <th className="px-5 py-3">Situação</th>
-                  <th className="px-5 py-3 text-right">Ações</th>
+                  <th scope="col" className="px-5 py-3">Código / Serviço</th>
+                  <th scope="col" className="px-5 py-3">Categoria</th>
+                  <th scope="col" className="px-5 py-3">Tempo estimado</th>
+                  <th scope="col" className="px-5 py-3 text-right">Custo estimado</th>
+                  <th scope="col" className="px-5 py-3 text-right">Preço padrão</th>
+                  <th scope="col" className="px-5 py-3">Situação</th>
+                  <th scope="col" className="px-5 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -128,14 +128,14 @@ export function OrdensServicoPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por OS, cliente ou equipamento..."
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'todos' | ServiceOrderStatus)}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
           >
             <option value="todos">Todos os status</option>
             <option value="aberta">Aberta</option>
@@ -168,13 +168,13 @@ export function OrdensServicoPage() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
               <tr>
-                <th className="px-5 py-3">Número</th>
-                <th className="px-5 py-3">Cliente · Equipamento</th>
-                <th className="px-5 py-3">Responsável</th>
-                <th className="px-5 py-3">Previsão</th>
-                <th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Valor total</th>
-                <th className="px-5 py-3 text-right">Ações</th>
+                <th scope="col" className="px-5 py-3">Número</th>
+                <th scope="col" className="px-5 py-3">Cliente · Equipamento</th>
+                <th scope="col" className="px-5 py-3">Responsável</th>
+                <th scope="col" className="px-5 py-3">Previsão</th>
+                <th scope="col" className="px-5 py-3">Status</th>
+                <th scope="col" className="px-5 py-3 text-right">Valor total</th>
+                <th scope="col" className="px-5 py-3 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

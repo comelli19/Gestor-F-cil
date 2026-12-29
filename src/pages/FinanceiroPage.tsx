@@ -227,13 +227,13 @@ export function FinanceiroPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Descrição / Origem</th>
-                  <th className="px-5 py-3">Categoria</th>
-                  <th className="px-5 py-3">Vencimento</th>
-                  <th className="px-5 py-3">Situação</th>
-                  <th className="px-5 py-3 text-right">Valor total</th>
-                  <th className="px-5 py-3 text-right">Saldo aberto</th>
-                  <th className="px-5 py-3 text-right">Ação</th>
+                  <th scope="col" className="px-5 py-3">Descrição / Origem</th>
+                  <th scope="col" className="px-5 py-3">Categoria</th>
+                  <th scope="col" className="px-5 py-3">Vencimento</th>
+                  <th scope="col" className="px-5 py-3">Situação</th>
+                  <th scope="col" className="px-5 py-3 text-right">Valor total</th>
+                  <th scope="col" className="px-5 py-3 text-right">Saldo aberto</th>
+                  <th scope="col" className="px-5 py-3 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -299,11 +299,11 @@ export function FinanceiroPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Data do pagamento</th>
-                  <th className="px-5 py-3">Tipo</th>
-                  <th className="px-5 py-3">Descrição</th>
-                  <th className="px-5 py-3">Forma</th>
-                  <th className="px-5 py-3 text-right">Valor realizado</th>
+                  <th scope="col" className="px-5 py-3">Data do pagamento</th>
+                  <th scope="col" className="px-5 py-3">Tipo</th>
+                  <th scope="col" className="px-5 py-3">Descrição</th>
+                  <th scope="col" className="px-5 py-3">Forma</th>
+                  <th scope="col" className="px-5 py-3 text-right">Valor realizado</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

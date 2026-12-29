@@ -71,13 +71,13 @@ export function ComprasPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3 font-medium">Pedido</th>
-                  <th className="px-5 py-3 font-medium">Fornecedor</th>
-                  <th className="px-5 py-3 font-medium">Itens</th>
-                  <th className="px-5 py-3 font-medium">Previsão</th>
-                  <th className="px-5 py-3 text-right font-medium">Valor total</th>
-                  <th className="px-5 py-3 font-medium">Situação</th>
-                  <th className="px-5 py-3 text-right font-medium">Ações</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Pedido</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Fornecedor</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Itens</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Previsão</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Valor total</th>
+                  <th scope="col" className="px-5 py-3 font-medium">Situação</th>
+                  <th scope="col" className="px-5 py-3 text-right font-medium">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

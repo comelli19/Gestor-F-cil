@@ -143,7 +143,7 @@ export function LoginPage() {
                         onChange={(e) => setEmail(e.target.value)}
                         onBlur={() => setTouched((t) => ({ ...t, email: true }))}
                         placeholder="seu@email.com.br"
-                        className={`h-11 w-full rounded-lg border bg-white pr-10 pl-10 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
+                        className={`h-11 w-full rounded-lg border bg-white pr-10 pl-10 text-sm text-slate-900 transition-colors focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
                           touched.email && !emailValid
                             ? 'border-rose-500 focus:ring-rose-500/20'
                             : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20 dark:border-slate-700 dark:focus:border-teal-500'
@@ -197,7 +197,7 @@ export function LoginPage() {
                         onChange={(e) => setPassword(e.target.value)}
                         onBlur={() => setTouched((t) => ({ ...t, password: true }))}
                         placeholder="Digite sua senha"
-                        className={`h-11 w-full rounded-lg border bg-white pr-11 pl-10 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
+                        className={`h-11 w-full rounded-lg border bg-white pr-11 pl-10 text-sm text-slate-900 transition-colors focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
                           touched.password && !passwordValid
                             ? 'border-rose-500 focus:ring-rose-500/20'
                             : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20 dark:border-slate-700 dark:focus:border-teal-500'
@@ -296,7 +296,7 @@ export function LoginPage() {
                           onChange={(e) => setRecoveryEmail(e.target.value)}
                           onBlur={() => setRecoveryTouched(true)}
                           placeholder="seu@email.com.br"
-                          className={`h-11 w-full rounded-lg border bg-white pr-4 pl-10 text-sm text-slate-900 transition-colors focus:outline-none focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
+                          className={`h-11 w-full rounded-lg border bg-white pr-4 pl-10 text-sm text-slate-900 transition-colors focus:ring-2 dark:bg-slate-950 dark:text-slate-100 ${
                             recoveryTouched && !recoveryEmailValid
                               ? 'border-rose-500 focus:ring-rose-500/20'
                               : 'border-slate-300 focus:border-teal-600 focus:ring-teal-600/20 dark:border-slate-700 dark:focus:border-teal-500'

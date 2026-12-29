@@ -179,7 +179,7 @@ export function EstoquePage() {
               <select
                 value={warehouseFilter}
                 onChange={(e) => setWarehouseFilter(e.target.value)}
-                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
                 <option value="todos">Todos os locais</option>
                 {warehouses.map((w) => (
@@ -231,13 +231,13 @@ export function EstoquePage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Produto</th>
-                  <th className="px-5 py-3">Local</th>
-                  <th className="px-5 py-3 text-right">Saldo físico</th>
-                  <th className="px-5 py-3 text-right">Reservado</th>
-                  <th className="px-5 py-3 text-right">Disponível</th>
-                  <th className="px-5 py-3 text-right">Mínimo</th>
-                  <th className="px-5 py-3 text-right">Ação</th>
+                  <th scope="col" className="px-5 py-3">Produto</th>
+                  <th scope="col" className="px-5 py-3">Local</th>
+                  <th scope="col" className="px-5 py-3 text-right">Saldo físico</th>
+                  <th scope="col" className="px-5 py-3 text-right">Reservado</th>
+                  <th scope="col" className="px-5 py-3 text-right">Disponível</th>
+                  <th scope="col" className="px-5 py-3 text-right">Mínimo</th>
+                  <th scope="col" className="px-5 py-3 text-right">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -297,13 +297,13 @@ export function EstoquePage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Data / Hora</th>
-                  <th className="px-5 py-3">Produto</th>
-                  <th className="px-5 py-3">Local</th>
-                  <th className="px-5 py-3">Tipo / Origem</th>
-                  <th className="px-5 py-3 text-right">Qtd.</th>
-                  <th className="px-5 py-3 text-right">Custo unit.</th>
-                  <th className="px-5 py-3">Responsável / Motivo</th>
+                  <th scope="col" className="px-5 py-3">Data / Hora</th>
+                  <th scope="col" className="px-5 py-3">Produto</th>
+                  <th scope="col" className="px-5 py-3">Local</th>
+                  <th scope="col" className="px-5 py-3">Tipo / Origem</th>
+                  <th scope="col" className="px-5 py-3 text-right">Qtd.</th>
+                  <th scope="col" className="px-5 py-3 text-right">Custo unit.</th>
+                  <th scope="col" className="px-5 py-3">Responsável / Motivo</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

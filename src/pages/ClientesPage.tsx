@@ -63,6 +63,7 @@ export function ClientesPage() {
   } = useGestor();
 
   const [lgpdBusy, setLgpdBusy] = useState(false);
+  const [anonymizeTarget, setAnonymizeTarget] = useState<Customer | null>(null);
 
   const handleLgpdExport = async (customer: Customer) => {
     setLgpdBusy(true);
@@ -85,16 +86,15 @@ export function ClientesPage() {
     }
   };
 
-  const handleLgpdAnonymize = async (customer: Customer) => {
-    const confirmed = window.confirm(
-      `Deseja anonimizar definitivamente os dados pessoais de "${customer.name}"?\n\nNome, CPF/CNPJ, telefone, e-mail, endereço e observações serão apagados, mantendo apenas o histórico contábil/fiscal (LGPD Art. 16, I e Art. 18, VI). Essa ação não pode ser desfeita.`
-    );
-    if (!confirmed) return;
-
+  const handleLgpdAnonymize = async () => {
+    if (!anonymizeTarget) return;
     setLgpdBusy(true);
     try {
-      await apiRequest(`/api/modules/clientes/${customer.id}/lgpd-anonymize`, { method: 'POST' });
+      await apiRequest(`/api/modules/clientes/${anonymizeTarget.id}/lgpd-anonymize`, {
+        method: 'POST',
+      });
       await refreshWorkspace();
+      setAnonymizeTarget(null);
       setDetailCustomer(null);
       notify('Dados pessoais anonimizados conforme LGPD.', 'info');
     } catch (err) {
@@ -248,7 +248,7 @@ export function ClientesPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nome, CPF/CNPJ ou telefone..."
-              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              className="h-10 w-full rounded-lg border border-slate-300 bg-white pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
 
@@ -300,12 +300,12 @@ export function ClientesPage() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-5 py-3">Nome / Razão social</th>
-                  <th className="px-5 py-3">CPF / CNPJ</th>
-                  <th className="px-5 py-3">Telefone / WhatsApp</th>
-                  <th className="px-5 py-3">Cidade / UF</th>
-                  <th className="px-5 py-3">Situação</th>
-                  <th className="px-5 py-3 text-right">Ações</th>
+                  <th scope="col" className="px-5 py-3">Nome / Razão social</th>
+                  <th scope="col" className="px-5 py-3">CPF / CNPJ</th>
+                  <th scope="col" className="px-5 py-3">Telefone / WhatsApp</th>
+                  <th scope="col" className="px-5 py-3">Cidade / UF</th>
+                  <th scope="col" className="px-5 py-3">Situação</th>
+                  <th scope="col" className="px-5 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -446,7 +446,7 @@ export function ClientesPage() {
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="Ex.: Mariana Costa Oliveira ou Empresa Ltda"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -462,7 +462,7 @@ export function ClientesPage() {
                     setFormData({ ...formData, document: formatDocument(e.target.value) })
                   }
                   placeholder="000.000.000-00 ou 00.000.000/0000-00"
-                  className={`h-10 w-full rounded-lg border bg-white pr-9 pl-3 font-mono-tabular text-sm text-slate-900 focus:outline-none dark:bg-slate-950 dark:text-slate-100 ${
+                  className={`h-10 w-full rounded-lg border bg-white pr-9 pl-3 font-mono-tabular text-sm text-slate-900 dark:bg-slate-950 dark:text-slate-100 ${
                     onlyDigits(formData.document).length > 0 && !docCheck.valid
                       ? 'border-rose-500 focus:border-rose-500'
                       : onlyDigits(formData.document).length > 0 && docCheck.valid
@@ -504,7 +504,7 @@ export function ClientesPage() {
                 onChange={(e) =>
                   setFormData({ ...formData, status: e.target.value as RecordStatus })
                 }
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 <option value="ativo">Ativo</option>
                 <option value="inativo">Inativo</option>
@@ -522,7 +522,7 @@ export function ClientesPage() {
                   setFormData({ ...formData, phone: formatPhone(e.target.value) })
                 }
                 placeholder="(11) 3000-0000"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -537,7 +537,7 @@ export function ClientesPage() {
                   setFormData({ ...formData, whatsapp: formatPhone(e.target.value) })
                 }
                 placeholder="(11) 99999-0000"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -550,7 +550,7 @@ export function ClientesPage() {
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                 placeholder="cliente@dominio.com.br"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -565,7 +565,7 @@ export function ClientesPage() {
                   setFormData({ ...formData, cep: formatCep(e.target.value) })
                 }
                 placeholder="00000-000"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 font-mono-tabular text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -578,7 +578,7 @@ export function ClientesPage() {
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                 placeholder="Rua, número, complemento"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -591,7 +591,7 @@ export function ClientesPage() {
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                 placeholder="São Paulo"
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
 
@@ -602,7 +602,7 @@ export function ClientesPage() {
               <select
                 value={formData.state}
                 onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               >
                 {UF_LIST.map((uf) => (
                   <option key={uf} value={uf}>
@@ -621,7 +621,7 @@ export function ClientesPage() {
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 placeholder="Preferências de atendimento, condições combinadas..."
-                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
               />
             </div>
           </div>
@@ -846,7 +846,7 @@ export function ClientesPage() {
                 <button
                   type="button"
                   disabled={lgpdBusy}
-                  onClick={() => handleLgpdAnonymize(detailCustomer)}
+                  onClick={() => setAnonymizeTarget(detailCustomer)}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-rose-300 bg-rose-50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
                 >
                   <ShieldAlert className="h-3.5 w-3.5" />
@@ -856,6 +856,43 @@ export function ClientesPage() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Modal de confirmação LGPD (substitui window.confirm) */}
+      <Modal
+        open={Boolean(anonymizeTarget)}
+        onClose={() => {
+          if (!lgpdBusy) setAnonymizeTarget(null);
+        }}
+        title="Anonimizar dados pessoais (LGPD)"
+        subtitle={anonymizeTarget ? anonymizeTarget.name : ''}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              disabled={lgpdBusy}
+              onClick={() => setAnonymizeTarget(null)}
+              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={lgpdBusy}
+              onClick={handleLgpdAnonymize}
+              className="h-9 rounded-lg bg-rose-700 px-4 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+            >
+              {lgpdBusy ? 'Anonimizando...' : 'Confirmar anonimização'}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          Nome, CPF/CNPJ, telefone, WhatsApp, e-mail, endereço e observações serão{' '}
+          <strong>apagados definitivamente</strong>, preservando apenas os registros contábeis e
+          fiscais vinculados (LGPD Art. 16, I e Art. 18, VI).
+        </p>
       </Modal>
     </div>
   );

@@ -591,9 +591,9 @@ export function DashboardPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <tr>
-                    <th className="px-5 py-2.5 font-medium">Produto</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Disponível</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Mínimo</th>
+                    <th scope="col" className="px-5 py-2.5 font-medium">Produto</th>
+                    <th scope="col" className="px-5 py-2.5 text-right font-medium">Disponível</th>
+                    <th scope="col" className="px-5 py-2.5 text-right font-medium">Mínimo</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -645,9 +645,9 @@ export function DashboardPage() {
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-100 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   <tr>
-                    <th className="px-5 py-2.5 font-medium">Descrição</th>
-                    <th className="px-5 py-2.5 font-medium">Vencimento</th>
-                    <th className="px-5 py-2.5 text-right font-medium">Restante</th>
+                    <th scope="col" className="px-5 py-2.5 font-medium">Descrição</th>
+                    <th scope="col" className="px-5 py-2.5 font-medium">Vencimento</th>
+                    <th scope="col" className="px-5 py-2.5 text-right font-medium">Restante</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

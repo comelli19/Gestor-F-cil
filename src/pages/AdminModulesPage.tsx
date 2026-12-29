@@ -790,10 +790,10 @@ export function AdminModulesPage({
             <table className="w-full text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Data / Hora</th>
-                  <th className="px-4 py-3 font-medium">Ação</th>
-                  <th className="px-4 py-3 font-medium">Administrador</th>
-                  <th className="px-4 py-3 font-medium">Descrição</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Data / Hora</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Ação</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Administrador</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Descrição</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">

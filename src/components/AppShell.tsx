@@ -44,6 +44,15 @@ export function AppShell({
   } = useGestor();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const isPlatformAdmin = Boolean(authUser?.is_platform_admin);
   const isAdminConfigRoute = isPlatformAdmin && currentPath.startsWith('/admin');
 
@@ -196,7 +205,7 @@ export function AppShell({
                   id="admin-preview-company"
                   value={adminPreviewCompanyId}
                   onChange={(e) => selectAdminPreviewCompany(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs font-medium text-slate-800 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 >
                   {adminCompanies.map((comp) => (
                     <option key={comp.id} value={comp.id}>
@@ -351,7 +360,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
             {isPlatformAdmin && !isAdminConfigRoute && (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-sm dark:border-teal-900/60 dark:bg-teal-950/30">
@@ -368,7 +377,7 @@ export function AppShell({
                       aria-label="Empresa em visualização"
                       value={adminPreviewCompanyId}
                       onChange={(e) => selectAdminPreviewCompany(e.target.value)}
-                      className="h-9 rounded-lg border border-teal-300 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-teal-600 focus:outline-none dark:border-teal-800 dark:bg-slate-900 dark:text-slate-100"
+                      className="h-9 rounded-lg border border-teal-300 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-teal-600 dark:border-teal-800 dark:bg-slate-900 dark:text-slate-100"
                     >
                       {adminCompanies.map((comp) => (
                         <option key={comp.id} value={comp.id}>
