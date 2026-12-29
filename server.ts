@@ -74,6 +74,57 @@ app.use((_req, res, next) => {
 });
 app.use(express.json({ limit: '2mb' }));
 
+// Bloqueia inserção de código, scripts ou tags HTML em campos de texto (exceto senhas).
+const CODE_INJECTION_PATTERNS: RegExp[] = [
+  /<\s*\/?\s*(script|iframe|object|embed|svg|style|link|meta|base|form|img)\b/i,
+  /\b(javascript|vbscript)\s*:/i,
+  /\bdata\s*:\s*text\/html\b/i,
+  /\bon(error|load|click|dblclick|mouseover|mouseenter|focus|blur|input|change|submit|keydown|keyup)\s*=/i,
+  /\b(eval|setTimeout|setInterval|new\s+Function)\s*\(/i,
+  /\b(document\.cookie|document\.write|window\.location|innerHTML|outerHTML)\b/i,
+];
+
+function containsCodeInjection(value: string): boolean {
+  return CODE_INJECTION_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+function findCodeInjectionPath(input: unknown, keyName = ''): string | null {
+  if (keyName.toLowerCase().includes('password') || keyName.toLowerCase().includes('senha')) {
+    return null;
+  }
+  if (typeof input === 'string') {
+    return containsCodeInjection(input) ? keyName || 'campo' : null;
+  }
+  if (Array.isArray(input)) {
+    for (const item of input) {
+      const hit = findCodeInjectionPath(item, keyName);
+      if (hit) return hit;
+    }
+    return null;
+  }
+  if (input && typeof input === 'object') {
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      const hit = findCodeInjectionPath(v, k);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
+app.use((req, res, next) => {
+  if (req.path.startsWith('/api/')) {
+    const bodyHit = findCodeInjectionPath(req.body);
+    const queryHit = findCodeInjectionPath(req.query);
+    if (bodyHit || queryHit) {
+      res.status(400).json({
+        error: 'Conteúdo bloqueado: não é permitido inserir códigos, scripts ou tags HTML nos campos.',
+      });
+      return;
+    }
+  }
+  next();
+});
+
 function parseCookies(cookieHeader: string | undefined): Record<string, string> {
   const cookies: Record<string, string> = {};
   if (!cookieHeader) return cookies;
@@ -139,10 +190,10 @@ function isSameOriginRequest(req: Request): boolean {
   return true;
 }
 
-// Limite simples de tentativas de login em memória (mitigação contra força bruta).
+// Limite de tentativas de login em memória (mitigação contra força bruta).
 // Para múltiplas instâncias em produção, prefira Redis ou rate limit no reverse proxy/edge.
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_ATTEMPTS = 10;
+const LOGIN_MAX_ATTEMPTS = 3;
 const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
 
@@ -170,14 +221,15 @@ function isLoginRateLimited(key: string): boolean {
   return entry.count >= LOGIN_MAX_ATTEMPTS;
 }
 
-function recordFailedLogin(key: string): void {
+function recordFailedLogin(key: string): number {
   const now = Date.now();
   const entry = loginAttempts.get(key);
   if (!entry || now > entry.resetAt) {
     loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-  } else {
-    entry.count += 1;
+    return 1;
   }
+  entry.count += 1;
+  return entry.count;
 }
 
 function clearFailedLogin(key: string): void {
@@ -326,15 +378,27 @@ async function requireClientCompany(req: AuthenticatedRequest, res: Response, ne
     return;
   }
 
-  // Proteção contra manipulação de company_id via query ou body
+  // Proteção contra manipulação de company_id / companyId via query, params, header ou body
   const bodyCompanyId =
     req.body && typeof req.body === 'object' && 'company_id' in req.body
       ? String((req.body as Record<string, unknown>).company_id || '')
       : '';
-  const queryCompanyId = typeof req.query.company_id === 'string' ? req.query.company_id : '';
+  const queryCompanyId =
+    typeof req.query.company_id === 'string'
+      ? req.query.company_id
+      : typeof req.query.companyId === 'string'
+        ? req.query.companyId
+        : '';
+  const paramCompanyId = typeof req.params.companyId === 'string' ? req.params.companyId : '';
+  const adminHeaderCompanyId =
+    typeof req.headers['x-admin-company-id'] === 'string'
+      ? req.headers['x-admin-company-id'].trim()
+      : '';
   if (
     (bodyCompanyId && bodyCompanyId !== req.auth.company_id) ||
-    (queryCompanyId && queryCompanyId !== req.auth.company_id)
+    (queryCompanyId && queryCompanyId !== req.auth.company_id) ||
+    (paramCompanyId && paramCompanyId !== req.auth.company_id) ||
+    (adminHeaderCompanyId && adminHeaderCompanyId !== req.auth.company_id)
   ) {
     res.status(403).json({
       error: 'Violação de isolamento de empresa: não é permitido acessar ou alterar dados de outra empresa.',
@@ -423,7 +487,7 @@ app.post('/api/auth/login', async (req, res) => {
   const attemptKey = getLoginAttemptKey(req, email);
   if (isLoginRateLimited(attemptKey)) {
     res.status(429).json({
-      error: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.',
+      error: 'Acesso temporariamente bloqueado após 3 tentativas inválidas. Aguarde 15 minutos e tente novamente.',
     });
     return;
   }
@@ -447,8 +511,17 @@ app.post('/api/auth/login', async (req, res) => {
     : verifyPassword(password, DUMMY_PASSWORD_HASH) && false;
 
   if (!userRow || !passwordOk) {
-    recordFailedLogin(attemptKey);
-    res.status(401).json({ error: 'E-mail ou senha inválidos.' });
+    const attempts = recordFailedLogin(attemptKey);
+    const remaining = Math.max(0, LOGIN_MAX_ATTEMPTS - attempts);
+    if (remaining === 0) {
+      res.status(429).json({
+        error: 'Acesso temporariamente bloqueado após 3 tentativas inválidas. Aguarde 15 minutos e tente novamente.',
+      });
+      return;
+    }
+    res.status(401).json({
+      error: `E-mail ou senha inválidos. Você tem mais ${remaining} ${remaining === 1 ? 'tentativa' : 'tentativas'} antes do bloqueio temporário.`,
+    });
     return;
   }
 
