@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   COMPANY_ID,
   DEFAULT_PRODUCT_UNITS,
@@ -63,6 +63,7 @@ interface StockMoveInput {
 }
 
 interface BootstrapResponse {
+  version?: string;
   company: CompanySettings | null;
   modules: PlatformModule[];
   enabledModuleIdsForCompany?: string[];
@@ -241,6 +242,7 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   const [adminEnabledModuleIds, setAdminEnabledModuleIds] = useState<string[]>([]);
   const [currentPath, setCurrentPath] = useState<string>(() => window.location.pathname || '/');
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
+  const workspaceVersionRef = useRef<string>('');
 
   const [isZeroSimulation, setIsZeroSimulation] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -293,6 +295,9 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   const clearAccessDenied = useCallback(() => setAccessDeniedMessage(null), []);
 
   const applyBootstrapData = useCallback((boot: BootstrapResponse) => {
+    if (boot.version) {
+      workspaceVersionRef.current = boot.version;
+    }
     setCompanySettings(boot.company ?? INITIAL_COMPANY_SETTINGS);
     setAdminPreviewCompanyIdState(boot.company?.id ?? '');
     setAuthorizedModules(boot.modules);
@@ -369,7 +374,7 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   // Verifica rota diretamente no backend sempre que a URL muda ou módulos mudam
   const verifyCurrentRoute = useCallback(
     async (pathToCheck: string, user: AuthUser | null) => {
-      if (!user) return;
+      if (!user || pathToCheck.startsWith('/orcamento/')) return;
       if (pathToCheck === '/' || pathToCheck === '/login') {
         const target = user.is_platform_admin ? '/admin/modulos' : '/dashboard';
         window.history.replaceState({}, '', target);
@@ -434,19 +439,34 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
     };
   }, [applyBootstrapData, verifyCurrentRoute]);
 
-  // Atualização automática do menu quando o administrador altera a configuração
+  // Sincronização leve: consulta apenas a tag de versão e só baixa o bootstrap completo se algo mudou
+  const checkWorkspaceSync = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ version: string }>('/api/workspace/version');
+      if (res.version && res.version !== workspaceVersionRef.current) {
+        await refreshWorkspace();
+      }
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        await refreshWorkspace();
+      }
+    }
+  }, [refreshWorkspace]);
+
   useEffect(() => {
     if (!authUser || authUser.is_platform_admin) return;
     const interval = setInterval(() => {
-      refreshWorkspace();
-    }, 8000);
-    const onFocus = () => refreshWorkspace();
+      void checkWorkspaceSync();
+    }, 20000);
+    const onFocus = () => {
+      void checkWorkspaceSync();
+    };
     window.addEventListener('focus', onFocus);
     return () => {
       clearInterval(interval);
       window.removeEventListener('focus', onFocus);
     };
-  }, [authUser, refreshWorkspace]);
+  }, [authUser, checkWorkspaceSync]);
 
   // Revalida rota atual sempre que a lista de módulos autorizados mudar
   useEffect(() => {
@@ -567,9 +587,8 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   const handleBackendError = (err: unknown) => {
     const msg = err instanceof Error ? err.message : 'Erro ao processar operação no servidor.';
     notify(msg, 'error');
-    if (err instanceof ApiError && err.status === 403) {
-      refreshWorkspace();
-    }
+    // Reverte imediatamente qualquer estado otimista local divergente do banco.
+    void refreshWorkspace();
   };
 
   // ==================== MUTAÇÕES DE NEGÓCIO COM VALIDAÇÃO NO BACKEND ====================

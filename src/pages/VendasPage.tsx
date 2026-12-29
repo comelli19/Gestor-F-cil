@@ -373,10 +373,10 @@ export function VendasPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cliente (opcional)
               </label>
-              <select
+              <select id="vendaspage-fld-1"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -393,10 +393,10 @@ export function VendasPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Status inicial
               </label>
-              <select
+              <select id="vendaspage-fld-2"
                 value={initialStatus}
                 onChange={(e) => setInitialStatus(e.target.value as SaleStatus)}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -474,10 +474,10 @@ export function VendasPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Desconto (R$)
               </label>
-              <input
+              <input id="vendaspage-fld-3"
                 type="number"
                 step="0.01"
                 min="0"
@@ -487,10 +487,10 @@ export function VendasPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Acréscimo (R$)
               </label>
-              <input
+              <input id="vendaspage-fld-4"
                 type="number"
                 step="0.01"
                 min="0"
@@ -500,10 +500,10 @@ export function VendasPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Forma de pagamento
               </label>
-              <select
+              <select id="vendaspage-fld-5"
                 value={paymentMethodId}
                 onChange={(e) => setPaymentMethodId(e.target.value)}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -518,10 +518,10 @@ export function VendasPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Condição
               </label>
-              <select
+              <select id="vendaspage-fld-6"
                 value={paymentCondition}
                 onChange={(e) =>
                   setPaymentCondition(e.target.value as Sale['payment_condition'])
@@ -537,10 +537,10 @@ export function VendasPage() {
 
           {paymentCondition === 'parcial' && (
             <div className="max-w-xs">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="vendaspage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Valor pago agora (R$)
               </label>
-              <input
+              <input id="vendaspage-fld-7"
                 type="number"
                 step="0.01"
                 min="0"

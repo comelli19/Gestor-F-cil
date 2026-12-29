@@ -1,0 +1,15 @@
+User-agent: *
+Allow: /$
+Allow: /orcamento/
+Disallow: /api/
+Disallow: /admin/
+Disallow: /dashboard
+Disallow: /clientes
+Disallow: /produtos-servicos
+Disallow: /estoque
+Disallow: /vendas
+Disallow: /orcamentos
+Disallow: /ordens-servico
+Disallow: /compras
+Disallow: /financeiro
+Disallow: /configuracoes

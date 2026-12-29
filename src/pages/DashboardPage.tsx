@@ -463,8 +463,8 @@ export function DashboardPage() {
 
       {/* Gráficos: Faturamento Mensal e Receitas versus Despesas */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center justify-between">
+        <figure className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <figcaption className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Faturamento mensal
@@ -473,8 +473,12 @@ export function DashboardPage() {
                 Vendas confirmadas e serviços concluídos nos últimos 6 meses
               </p>
             </div>
-          </div>
-          <div className="h-64 w-full">
+          </figcaption>
+          <p className="visually-hidden">
+            Resumo mensal de faturamento:{' '}
+            {chartData.map((d) => `${d.month}: ${formatCurrency(d.faturamento)}`).join('; ')}.
+          </p>
+          <div className="h-64 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -505,10 +509,10 @@ export function DashboardPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </figure>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-          <div className="mb-4 flex items-center justify-between">
+        <figure className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+          <figcaption className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Receitas versus despesas
@@ -517,8 +521,18 @@ export function DashboardPage() {
                 Comparativo mensal de entradas e saídas realizadas
               </p>
             </div>
-          </div>
-          <div className="h-64 w-full">
+          </figcaption>
+          <p className="visually-hidden">
+            Resumo de receitas e despesas:{' '}
+            {chartData
+              .map(
+                (d) =>
+                  `${d.month}: receitas ${formatCurrency(d.receitas)}, despesas ${formatCurrency(d.despesas)}`
+              )
+              .join('; ')}
+            .
+          </p>
+          <div className="h-64 w-full" aria-hidden="true">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
@@ -560,7 +574,7 @@ export function DashboardPage() {
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </figure>
       </div>
 
       {/* Tabelas rápidas de acompanhamento */}

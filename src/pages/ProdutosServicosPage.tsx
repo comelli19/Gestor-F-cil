@@ -44,6 +44,7 @@ const EMPTY_SERVICE = {
 
 export function ProdutosServicosPage() {
   const {
+    authUser,
     products,
     productUnits,
     saveProductUnit,
@@ -56,6 +57,7 @@ export function ProdutosServicosPage() {
     canAccessModule,
   } = useGestor();
 
+  const isPlatformAdmin = Boolean(authUser?.is_platform_admin);
   const [unitsModalOpen, setUnitsModalOpen] = useState(false);
   const [editingUnitCode, setEditingUnitCode] = useState<string | null>(null);
   const [unitCode, setUnitCode] = useState('');
@@ -274,7 +276,7 @@ export function ProdutosServicosPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {activeTab === 'produtos' && (
+          {isPlatformAdmin && activeTab === 'produtos' && (
             <button
               type="button"
               onClick={() => {
@@ -507,10 +509,10 @@ export function ProdutosServicosPage() {
         <form id="product-form" onSubmit={handleSaveProduct} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Código interno (SKU) *
               </label>
-              <input
+              <input id="produtosservicospage-fld-1"
                 type="text"
                 required
                 value={prodForm.sku}
@@ -520,10 +522,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Código de barras (EAN)
               </label>
-              <input
+              <input id="produtosservicospage-fld-2"
                 type="text"
                 value={prodForm.barcode}
                 onChange={(e) => setProdForm({ ...prodForm, barcode: e.target.value })}
@@ -536,18 +538,20 @@ export function ProdutosServicosPage() {
                 <label htmlFor="prod-unit-select" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Unidade
                 </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingUnitCode(null);
-                    setUnitCode('');
-                    setUnitLabel('');
-                    setUnitsModalOpen(true);
-                  }}
-                  className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-                >
-                  Editar unidades
-                </button>
+                {isPlatformAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingUnitCode(null);
+                      setUnitCode('');
+                      setUnitLabel('');
+                      setUnitsModalOpen(true);
+                    }}
+                    className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                  >
+                    Editar unidades
+                  </button>
+                )}
               </div>
               <select
                 id="prod-unit-select"
@@ -567,10 +571,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome do produto *
               </label>
-              <input
+              <input id="produtosservicospage-fld-3"
                 type="text"
                 required
                 value={prodForm.name}
@@ -580,10 +584,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Categoria
               </label>
-              <input
+              <input id="produtosservicospage-fld-4"
                 type="text"
                 value={prodForm.category}
                 onChange={(e) => setProdForm({ ...prodForm, category: e.target.value })}
@@ -592,10 +596,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Marca
               </label>
-              <input
+              <input id="produtosservicospage-fld-5"
                 type="text"
                 value={prodForm.brand}
                 onChange={(e) => setProdForm({ ...prodForm, brand: e.target.value })}
@@ -604,10 +608,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Situação
               </label>
-              <select
+              <select id="produtosservicospage-fld-6"
                 value={prodForm.status}
                 onChange={(e) =>
                   setProdForm({ ...prodForm, status: e.target.value as RecordStatus })
@@ -620,10 +624,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Custo de aquisição (R$)
               </label>
-              <input
+              <input id="produtosservicospage-fld-7"
                 type="number"
                 step="0.01"
                 min="0"
@@ -636,10 +640,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-8" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Preço de venda (R$) *
               </label>
-              <input
+              <input id="produtosservicospage-fld-8"
                 type="number"
                 step="0.01"
                 min="0"
@@ -670,10 +674,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-9" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Controle de estoque
               </label>
-              <select
+              <select id="produtosservicospage-fld-9"
                 value={prodForm.tracks_stock ? 'sim' : 'nao'}
                 onChange={(e) =>
                   setProdForm({ ...prodForm, tracks_stock: e.target.value === 'sim' })
@@ -686,10 +690,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-10" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Estoque mínimo
               </label>
-              <input
+              <input id="produtosservicospage-fld-10"
                 type="number"
                 min="0"
                 disabled={!prodForm.tracks_stock}
@@ -702,10 +706,10 @@ export function ProdutosServicosPage() {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-11" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Descrição
               </label>
-              <textarea
+              <textarea id="produtosservicospage-fld-11"
                 rows={2}
                 value={prodForm.description}
                 onChange={(e) => setProdForm({ ...prodForm, description: e.target.value })}
@@ -745,10 +749,10 @@ export function ProdutosServicosPage() {
         <form id="service-form" onSubmit={handleSaveService} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-12" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Código *
               </label>
-              <input
+              <input id="produtosservicospage-fld-12"
                 type="text"
                 required
                 value={servForm.code}
@@ -757,10 +761,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-13" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Categoria
               </label>
-              <input
+              <input id="produtosservicospage-fld-13"
                 type="text"
                 value={servForm.category}
                 onChange={(e) => setServForm({ ...servForm, category: e.target.value })}
@@ -768,10 +772,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-14" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome do serviço *
               </label>
-              <input
+              <input id="produtosservicospage-fld-14"
                 type="text"
                 required
                 value={servForm.name}
@@ -780,10 +784,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-15" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Preço padrão (R$)
               </label>
-              <input
+              <input id="produtosservicospage-fld-15"
                 type="number"
                 step="0.01"
                 min="0"
@@ -795,10 +799,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-16" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Custo estimado (R$)
               </label>
-              <input
+              <input id="produtosservicospage-fld-16"
                 type="number"
                 step="0.01"
                 min="0"
@@ -810,10 +814,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-17" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Tempo estimado
               </label>
-              <input
+              <input id="produtosservicospage-fld-17"
                 type="text"
                 value={servForm.estimated_time}
                 onChange={(e) => setServForm({ ...servForm, estimated_time: e.target.value })}
@@ -822,10 +826,10 @@ export function ProdutosServicosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-18" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Situação
               </label>
-              <select
+              <select id="produtosservicospage-fld-18"
                 value={servForm.status}
                 onChange={(e) =>
                   setServForm({ ...servForm, status: e.target.value as RecordStatus })
@@ -837,10 +841,10 @@ export function ProdutosServicosPage() {
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="produtosservicospage-fld-19" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Descrição
               </label>
-              <textarea
+              <textarea id="produtosservicospage-fld-19"
                 rows={2}
                 value={servForm.description}
                 onChange={(e) => setServForm({ ...servForm, description: e.target.value })}

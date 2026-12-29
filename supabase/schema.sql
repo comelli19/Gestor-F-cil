@@ -82,6 +82,12 @@ CREATE TABLE IF NOT EXISTS companies (
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      attempt_key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 1,
+      reset_at TIMESTAMPTZ NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_users_company_id ON users(company_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(LOWER(email));
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
@@ -90,6 +96,7 @@ CREATE TABLE IF NOT EXISTS companies (
     CREATE INDEX IF NOT EXISTS idx_company_modules_module_id ON company_modules(module_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_company_id ON audit_logs(company_id);
+    CREATE INDEX IF NOT EXISTS idx_login_attempts_reset_at ON login_attempts(reset_at);
 
     -- O acesso ao banco ocorre somente pelo backend. Nenhuma chave pública do navegador
     -- recebe permissão para consultar ou alterar estas tabelas diretamente.
@@ -100,4 +107,5 @@ CREATE TABLE IF NOT EXISTS companies (
     ALTER TABLE company_modules ENABLE ROW LEVEL SECURITY;
     ALTER TABLE company_business_state ENABLE ROW LEVEL SECURITY;
     ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-    REVOKE ALL ON TABLE companies, users, sessions, modules, company_modules, company_business_state, audit_logs FROM anon, authenticated;
+    ALTER TABLE login_attempts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE companies, users, sessions, modules, company_modules, company_business_state, audit_logs, login_attempts FROM anon, authenticated;

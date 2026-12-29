@@ -400,10 +400,10 @@ export function FinanceiroPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="financeiropage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Valor pago (aceita parcial) *
                 </label>
-                <input
+                <input id="financeiropage-fld-1"
                   type="number"
                   step="0.01"
                   min="0.01"
@@ -414,10 +414,10 @@ export function FinanceiroPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="financeiropage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Data efetiva *
                 </label>
-                <input
+                <input id="financeiropage-fld-2"
                   type="date"
                   required
                   value={payDate}
@@ -426,10 +426,10 @@ export function FinanceiroPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="financeiropage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Forma de pagamento
                 </label>
-                <select
+                <select id="financeiropage-fld-3"
                   value={payMethodId}
                   onChange={(e) => setPayMethodId(e.target.value)}
                   className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -444,10 +444,10 @@ export function FinanceiroPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="financeiropage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Referência externa (opcional)
                 </label>
-                <input
+                <input id="financeiropage-fld-4"
                   type="text"
                   value={externalRef}
                   onChange={(e) => setExternalRef(e.target.value)}
@@ -488,10 +488,10 @@ export function FinanceiroPage() {
         <form id="new-fin-form" onSubmit={handleCreateEntry} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="financeiropage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Tipo
               </label>
-              <select
+              <select id="financeiropage-fld-5"
                 value={newForm.entry_type}
                 onChange={(e) =>
                   setNewForm({ ...newForm, entry_type: e.target.value as FinancialEntryType })
@@ -503,10 +503,10 @@ export function FinanceiroPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="financeiropage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Categoria
               </label>
-              <input
+              <input id="financeiropage-fld-6"
                 type="text"
                 value={newForm.category}
                 onChange={(e) => setNewForm({ ...newForm, category: e.target.value })}
@@ -514,10 +514,10 @@ export function FinanceiroPage() {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="financeiropage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Descrição *
               </label>
-              <input
+              <input id="financeiropage-fld-7"
                 type="text"
                 required
                 value={newForm.description}
@@ -527,10 +527,10 @@ export function FinanceiroPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="financeiropage-fld-8" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Valor (R$) *
               </label>
-              <input
+              <input id="financeiropage-fld-8"
                 type="number"
                 step="0.01"
                 min="0.01"
@@ -543,10 +543,10 @@ export function FinanceiroPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="financeiropage-fld-9" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Vencimento *
               </label>
-              <input
+              <input id="financeiropage-fld-9"
                 type="date"
                 required
                 value={newForm.due_date}

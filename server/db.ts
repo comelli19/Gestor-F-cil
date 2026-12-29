@@ -132,7 +132,53 @@ export async function closeDatabase(): Promise<void> {
 }
 
 export async function purgeExpiredSessions(): Promise<void> {
-  await db.prepare('DELETE FROM sessions WHERE expires_at < NOW()').run();
+  await Promise.all([
+    db.prepare('DELETE FROM sessions WHERE expires_at < NOW()').run(),
+    db.prepare('DELETE FROM login_attempts WHERE reset_at < NOW()').run(),
+  ]);
+}
+
+export async function isLoginLockedInDb(key: string, maxAttempts: number): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT count, reset_at FROM login_attempts WHERE attempt_key = ?')
+    .get<{ count: number; reset_at: string }>(key);
+  if (!row) return false;
+  if (new Date(row.reset_at).getTime() <= Date.now()) {
+    await db.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').run(key);
+    return false;
+  }
+  return Number(row.count) >= maxAttempts;
+}
+
+export async function recordFailedLoginInDb(key: string, windowMs: number): Promise<number> {
+  const nextReset = new Date(Date.now() + windowMs).toISOString();
+  const row = await db
+    .prepare(
+      `INSERT INTO login_attempts (attempt_key, count, reset_at)
+       VALUES (?, 1, ?)
+       ON CONFLICT (attempt_key) DO UPDATE
+       SET count = CASE WHEN login_attempts.reset_at <= NOW() THEN 1 ELSE login_attempts.count + 1 END,
+           reset_at = CASE WHEN login_attempts.reset_at <= NOW() THEN EXCLUDED.reset_at ELSE login_attempts.reset_at END
+       RETURNING count`
+    )
+    .get<{ count: number }>(key, nextReset);
+  return Number(row?.count ?? 1);
+}
+
+export async function clearFailedLoginInDb(key: string): Promise<void> {
+  await db.prepare('DELETE FROM login_attempts WHERE attempt_key = ?').run(key);
+}
+
+export async function getWorkspaceVersionTag(companyId: string): Promise<string> {
+  const row = await db
+    .prepare(
+      `SELECT
+         COALESCE((SELECT EXTRACT(EPOCH FROM updated_at)::bigint::text FROM company_business_state WHERE company_id = ?), '0') AS s_ver,
+         COALESCE((SELECT MAX(EXTRACT(EPOCH FROM updated_at)::bigint)::text FROM company_modules WHERE company_id = ?), '0') AS cm_ver,
+         COALESCE((SELECT MAX(EXTRACT(EPOCH FROM updated_at)::bigint)::text FROM modules), '0') AS m_ver`
+    )
+    .get<{ s_ver: string; cm_ver: string; m_ver: string }>(companyId, companyId);
+  return `${row?.s_ver ?? '0'}:${row?.cm_ver ?? '0'}:${row?.m_ver ?? '0'}`;
 }
 
 export function nowIso(): string {
@@ -242,6 +288,12 @@ export async function initSchema(): Promise<void> {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS login_attempts (
+      attempt_key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL DEFAULT 1,
+      reset_at TIMESTAMPTZ NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_users_company_id ON users(company_id);
     CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users(LOWER(email));
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
@@ -250,6 +302,7 @@ export async function initSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_company_modules_module_id ON company_modules(module_id);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_logs_company_id ON audit_logs(company_id);
+    CREATE INDEX IF NOT EXISTS idx_login_attempts_reset_at ON login_attempts(reset_at);
 
     -- O acesso ao banco ocorre somente pelo backend. Nenhuma chave pública do navegador
     -- recebe permissão para consultar ou alterar estas tabelas diretamente.
@@ -260,7 +313,8 @@ export async function initSchema(): Promise<void> {
     ALTER TABLE company_modules ENABLE ROW LEVEL SECURITY;
     ALTER TABLE company_business_state ENABLE ROW LEVEL SECURITY;
     ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;
-    REVOKE ALL ON TABLE companies, users, sessions, modules, company_modules, company_business_state, audit_logs FROM anon, authenticated;
+    ALTER TABLE login_attempts ENABLE ROW LEVEL SECURITY;
+    REVOKE ALL ON TABLE companies, users, sessions, modules, company_modules, company_business_state, audit_logs, login_attempts FROM anon, authenticated;
   `);
 }
 

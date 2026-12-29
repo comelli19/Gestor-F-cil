@@ -240,8 +240,8 @@ export function OrdensServicoPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <StatusBadge status={detailOs.status} />
               <div className="flex items-center gap-2">
-                <label className="text-xs text-slate-500">Alterar status:</label>
-                <select
+                <label htmlFor="ordensservicopage-fld-1" className="text-xs text-slate-500">Alterar status:</label>
+                <select id="ordensservicopage-fld-1"
                   value={detailOs.status}
                   onChange={(e) => {
                     const next = e.target.value as ServiceOrderStatus;
@@ -343,10 +343,10 @@ export function OrdensServicoPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cliente *
               </label>
-              <select
+              <select id="ordensservicopage-fld-2"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 required
@@ -362,10 +362,10 @@ export function OrdensServicoPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Equipamento *
               </label>
-              <input
+              <input id="ordensservicopage-fld-3"
                 type="text"
                 required
                 value={equipment}
@@ -376,10 +376,10 @@ export function OrdensServicoPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Serviço solicitado *
               </label>
-              <input
+              <input id="ordensservicopage-fld-4"
                 type="text"
                 required
                 value={requestedService}
@@ -390,10 +390,10 @@ export function OrdensServicoPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Responsável técnico
               </label>
-              <input
+              <input id="ordensservicopage-fld-5"
                 type="text"
                 value={technician}
                 onChange={(e) => setTechnician(e.target.value)}
@@ -402,10 +402,10 @@ export function OrdensServicoPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Descrição do problema
               </label>
-              <textarea
+              <textarea id="ordensservicopage-fld-6"
                 rows={2}
                 value={problemDescription}
                 onChange={(e) => setProblemDescription(e.target.value)}
@@ -472,10 +472,10 @@ export function OrdensServicoPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Mão de obra (R$)
               </label>
-              <input
+              <input id="ordensservicopage-fld-7"
                 type="number"
                 step="0.01"
                 min="0"
@@ -485,10 +485,10 @@ export function OrdensServicoPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="ordensservicopage-fld-8" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Previsão de conclusão
               </label>
-              <input
+              <input id="ordensservicopage-fld-8"
                 type="date"
                 value={expectedAt}
                 onChange={(e) => setExpectedAt(e.target.value)}

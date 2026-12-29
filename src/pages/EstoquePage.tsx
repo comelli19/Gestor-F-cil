@@ -36,6 +36,7 @@ const DIRECTION_LABELS: Record<StockMovementDirection, string> = {
 
 export function EstoquePage() {
   const {
+    authUser,
     products,
     warehouses,
     saveWarehouse,
@@ -50,6 +51,7 @@ export function EstoquePage() {
     userName,
   } = useGestor();
 
+  const isPlatformAdmin = Boolean(authUser?.is_platform_admin);
   const [tab, setTab] = useState<'posicao' | 'historico'>('posicao');
   const [warehouseFilter, setWarehouseFilter] = useState<string>('todos');
   const [alertOnly, setAlertOnly] = useState(false);
@@ -303,14 +305,16 @@ export function EstoquePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => openConfigModal('locais')}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <Settings2 className="h-4 w-4" />
-            <span>Locais e tipos</span>
-          </button>
+          {isPlatformAdmin && (
+            <button
+              type="button"
+              onClick={() => openConfigModal('locais')}
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              <Settings2 className="h-4 w-4" />
+              <span>Locais e tipos</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -503,13 +507,15 @@ export function EstoquePage() {
               <label htmlFor="stock-move-type" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Tipo de movimentação *
               </label>
-              <button
-                type="button"
-                onClick={() => openConfigModal('tipos')}
-                className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-              >
-                Editar opções
-              </button>
+              {isPlatformAdmin && (
+                <button
+                  type="button"
+                  onClick={() => openConfigModal('tipos')}
+                  className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                >
+                  Editar opções
+                </button>
+              )}
             </div>
             <select
               id="stock-move-type"
@@ -563,13 +569,15 @@ export function EstoquePage() {
                 <label htmlFor="stock-move-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {isTransfer ? 'Local de origem *' : 'Local de estoque *'}
                 </label>
-                <button
-                  type="button"
-                  onClick={() => openConfigModal('locais')}
-                  className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
-                >
-                  Editar locais
-                </button>
+                {isPlatformAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => openConfigModal('locais')}
+                    className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                  >
+                    Editar locais
+                  </button>
+                )}
               </div>
               <select
                 id="stock-move-wh"

@@ -1,4 +1,4 @@
-import { Lock, ShieldCheck } from 'lucide-react';
+import { Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Modal } from './Modal';
 
 export function PrivacyNoticeModal({
@@ -12,8 +12,8 @@ export function PrivacyNoticeModal({
     <Modal
       open={open}
       onClose={onClose}
-      title="Política de Privacidade e Adequação à LGPD"
-      subtitle="Lei nº 13.709/2018 — Transparência, segurança e direitos dos titulares"
+      title="Política de Privacidade, Termos de Uso e LGPD"
+      subtitle="Lei nº 13.709/2018 (LGPD) · Transparência, segurança e papéis de tratamento"
       maxWidthClass="max-w-2xl"
       footer={
         <button
@@ -31,52 +31,74 @@ export function PrivacyNoticeModal({
           <p className="text-xs leading-relaxed">
             O <strong>Gestor Fácil</strong> aplica princípios de <strong>minimização</strong>,{' '}
             <strong>isolamento por empresa</strong> e <strong>segurança desde a concepção</strong>{' '}
-            para proteger os dados pessoais de clientes, usuários e operações comerciais.
+            para proteger dados pessoais e registros operacionais.
           </p>
         </div>
 
         <section className="space-y-1">
           <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-            1. Dados coletados e finalidade (Art. 6º, I e III)
+            1. Papéis na LGPD — Controlador × Operador (Art. 5º e Art. 39)
           </h4>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Coletamos apenas os dados necessários para operação comercial, atendimento, emissão de
-            orçamentos, ordens de serviço, vendas e controle financeiro. O CPF/CNPJ do cliente é
-            opcional e pode ser deixado em branco quando não exigido pela transação.
+            Cada empresa cliente cadastrada atua como <strong>Controladora</strong> dos dados dos
+            seus próprios clientes, fornecedores e colaboradores. A plataforma{' '}
+            <strong>Gestor Fácil</strong> atua como <strong>Operadora</strong> da infraestrutura
+            tecnológica, processando os dados estritamente conforme as instruções e operações
+            realizadas pela empresa contratante.
           </p>
         </section>
 
         <section className="space-y-1">
           <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-            2. Segurança e proteção de acesso (Art. 46)
+            2. Dados coletados, finalidade e cookies (Art. 6º, I e III)
+          </h4>
+          <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            Coletamos apenas os dados necessários para autenticação, emissão de propostas, ordens
+            de serviço, vendas, estoque e gestão financeira. O CPF/CNPJ do cliente final é opcional.
+            Utilizamos exclusivamente <strong>1 cookie estritamente necessário</strong> de sessão
+            autenticada (<code>gestor_facil_session</code>, <code>HttpOnly; SameSite=Strict</code>),
+            sem cookies publicitários ou rastreadores de terceiros.
+          </p>
+        </section>
+
+        <section className="space-y-1">
+          <h4 className="font-semibold text-slate-900 dark:text-slate-100">
+            3. Segurança, retenção e proteção de acesso (Art. 15, 16 e 46)
           </h4>
           <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-400">
-            <li>Senhas armazenadas exclusivamente com hash forte (<code>scrypt</code> + salt aleatório).</li>
-            <li>Sessões em cookie protegido (<code>HttpOnly</code>, <code>SameSite=Strict</code> e proteção CSRF).</li>
-            <li>Banco de dados PostgreSQL com Row Level Security (RLS) e acesso restrito ao backend.</li>
-            <li>Isolamento estrito entre empresas clientes e mascaramento de CPF/CNPJ nas listagens.</li>
-            <li>Registro de auditoria para ações administrativas e solicitações LGPD.</li>
+            <li>Senhas armazenadas exclusivamente com hash criptográfico (<code>scrypt</code> + salt aleatório) e bloqueio após 3 tentativas inválidas persistido em banco.</li>
+            <li>Cabeçalhos de proteção ativos (<code>CSP</code>, <code>X-Frame-Options</code>, <code>nosniff</code> e <code>HSTS</code> em produção) + proteção CSRF.</li>
+            <li>Banco PostgreSQL com TLS verificado, Row Level Security (RLS) e isolamento por <code>company_id</code>.</li>
+            <li>Sessões expiradas e registros temporários de tentativas de login são expurgados automaticamente; registros contábeis/fiscais respeitam o prazo legal aplicável (Art. 16, I).</li>
           </ul>
         </section>
 
         <section className="space-y-1">
           <h4 className="font-semibold text-slate-900 dark:text-slate-100">
-            3. Direitos do titular (Art. 18)
+            4. Direitos do titular (Art. 18) e Termos de Uso
           </h4>
           <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-            Na ficha de cada cliente (módulo <strong>Clientes</strong>), a empresa pode executar:
+            Na ficha de cada cliente (módulo <strong>Clientes</strong>), a empresa dispõe de{' '}
+            <strong>Exportar dados (JSON)</strong> (acesso e portabilidade) e{' '}
+            <strong>Anonimizar (LGPD)</strong> (eliminação irreversível de dados identificáveis,
+            preservando o histórico fiscal). É vedado utilizar a plataforma para atividades ilícitas,
+            compartilhar credenciais de acesso ou inserir dados sensíveis desnecessários nos campos
+            livres de observação.
           </p>
-          <ul className="list-disc space-y-1 pl-5 text-xs text-slate-600 dark:text-slate-400">
-            <li><strong>Exportar dados (portabilidade e acesso):</strong> gera arquivo JSON com os dados cadastrais e histórico vinculado ao titular.</li>
-            <li><strong>Anonimizar dados (eliminação segura):</strong> remove nome, documento, contato, endereço e observações pessoais, preservando apenas o vínculo contábil/fiscal exigido por lei (Art. 16, I).</li>
-          </ul>
         </section>
 
-        <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
-          <Lock className="h-4 w-4 shrink-0 text-slate-500" />
-          <span>
-            Recomenda-se que cada empresa cliente informe seus próprios canais de contato do
-            encarregado (DPO) ou responsável pelo tratamento nos termos enviados aos seus clientes.
+        <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+          <div className="flex items-center gap-2">
+            <Lock className="h-4 w-4 shrink-0 text-teal-700 dark:text-teal-400" />
+            <span>
+              <strong>Canal de Privacidade / Encarregado (Art. 41):</strong> solicitações de
+              titulares e dúvidas sobre proteção de dados podem ser encaminhadas à administração da
+              plataforma ou ao responsável da empresa contratante.
+            </span>
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 font-mono-tabular text-[11px] font-medium text-teal-700 dark:text-teal-400">
+            <Mail className="h-3.5 w-3.5" />
+            privacidade@gestorfacil.app
           </span>
         </div>
       </div>

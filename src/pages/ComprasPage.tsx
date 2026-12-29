@@ -151,10 +151,10 @@ export function ComprasPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="compraspage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Fornecedor *
               </label>
-              <input
+              <input id="compraspage-fld-1"
                 type="text"
                 required
                 value={supplierName}
@@ -164,10 +164,10 @@ export function ComprasPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="compraspage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 CNPJ / CPF do fornecedor
               </label>
-              <input
+              <input id="compraspage-fld-2"
                 type="text"
                 value={supplierDocument}
                 onChange={(e) => setSupplierDocument(e.target.value)}
@@ -178,10 +178,10 @@ export function ComprasPage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="compraspage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Resumo dos itens *
             </label>
-            <input
+            <input id="compraspage-fld-3"
               type="text"
               required
               value={itemsSummary}
@@ -193,10 +193,10 @@ export function ComprasPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="compraspage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Valor total (R$) *
               </label>
-              <input
+              <input id="compraspage-fld-4"
                 type="number"
                 step="0.01"
                 min="0"
@@ -207,10 +207,10 @@ export function ComprasPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="compraspage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Previsão de entrega
               </label>
-              <input
+              <input id="compraspage-fld-5"
                 type="date"
                 value={expectedDate}
                 onChange={(e) => setExpectedDate(e.target.value)}

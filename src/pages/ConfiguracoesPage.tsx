@@ -3,6 +3,7 @@ import {
   Building2,
   CheckCircle2,
   CreditCard,
+  KeyRound,
   Plus,
   Power,
   ShieldAlert,
@@ -119,6 +120,42 @@ export function ConfiguracoesPage() {
   const [newPmType, setNewPmType] = useState<PaymentMethod['type']>('pix');
   const [privacyOpen, setPrivacyOpen] = useState(false);
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwdBusy, setPwdBusy] = useState(false);
+  const [pwdError, setPwdError] = useState('');
+
+  const minPasswordLen = isPlatformAdmin ? 16 : 10;
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwdError('');
+    if (newPassword.length < minPasswordLen) {
+      setPwdError(`A nova senha deve ter pelo menos ${minPasswordLen} caracteres.`);
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError('A confirmação da nova senha não confere.');
+      return;
+    }
+    setPwdBusy(true);
+    try {
+      await apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+      });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      notify('Senha alterada com sucesso. Outras sessões ativas foram encerradas.');
+    } catch (err) {
+      setPwdError(err instanceof Error ? err.message : 'Não foi possível alterar a senha.');
+    } finally {
+      setPwdBusy(false);
+    }
+  };
+
   const handleSaveCompany = (e: React.FormEvent) => {
     e.preventDefault();
     setDocError('');
@@ -167,10 +204,10 @@ export function ConfiguracoesPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome fantasia *
               </label>
-              <input
+              <input id="configuracoespage-fld-1"
                 type="text"
                 required
                 value={form.name}
@@ -180,10 +217,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Razão social
               </label>
-              <input
+              <input id="configuracoespage-fld-2"
                 type="text"
                 value={form.legal_name}
                 onChange={(e) => setForm({ ...form, legal_name: e.target.value })}
@@ -192,10 +229,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 CNPJ / CPF
               </label>
-              <input
+              <input id="configuracoespage-fld-3"
                 type="text"
                 value={form.document}
                 onChange={(e) =>
@@ -206,10 +243,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Telefone / WhatsApp
               </label>
-              <input
+              <input id="configuracoespage-fld-4"
                 type="text"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: formatPhone(e.target.value) })}
@@ -218,10 +255,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 E-mail comercial
               </label>
-              <input
+              <input id="configuracoespage-fld-5"
                 type="email"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
@@ -230,10 +267,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Endereço
               </label>
-              <input
+              <input id="configuracoespage-fld-6"
                 type="text"
                 value={form.address}
                 onChange={(e) => setForm({ ...form, address: e.target.value })}
@@ -242,10 +279,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cidade
               </label>
-              <input
+              <input id="configuracoespage-fld-7"
                 type="text"
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -254,10 +291,10 @@ export function ConfiguracoesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="configuracoespage-fld-8" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 UF
               </label>
-              <input
+              <input id="configuracoespage-fld-8"
                 type="text"
                 maxLength={2}
                 value={form.state}
@@ -387,8 +424,78 @@ export function ConfiguracoesPage() {
             className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 px-3 text-xs font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-500 dark:text-teal-400 dark:hover:bg-teal-950/50"
           >
             <ShieldCheck className="h-3.5 w-3.5" />
-            <span>Ver Política de Privacidade e LGPD</span>
+            <span>Ver Política de Privacidade, Termos e LGPD</span>
           </button>
+        </div>
+
+        {/* Troca de senha da conta autenticada */}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <KeyRound className="h-5 w-5 text-teal-700 dark:text-teal-400" />
+            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Segurança da conta (alterar senha)
+            </h3>
+          </div>
+
+          <form onSubmit={handleChangePassword} className="mt-4 space-y-3">
+            {pwdError && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700 dark:border-rose-800/70 dark:bg-rose-950/50 dark:text-rose-300">
+                <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>{pwdError}</span>
+              </div>
+            )}
+            <div>
+              <label htmlFor="cfg-curr-pwd" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Senha atual *
+              </label>
+              <input
+                id="cfg-curr-pwd"
+                type="password"
+                autoComplete="current-password"
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label htmlFor="cfg-new-pwd" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Nova senha (mín. {minPasswordLen} caracteres) *
+              </label>
+              <input
+                id="cfg-new-pwd"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={minPasswordLen}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <div>
+              <label htmlFor="cfg-confirm-pwd" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Confirmar nova senha *
+              </label>
+              <input
+                id="cfg-confirm-pwd"
+                type="password"
+                autoComplete="new-password"
+                required
+                minLength={minPasswordLen}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={pwdBusy}
+              className="inline-flex h-9 items-center justify-center rounded-lg bg-teal-700 px-4 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-50 dark:bg-teal-600"
+            >
+              {pwdBusy ? 'Atualizando...' : 'Alterar minha senha'}
+            </button>
+          </form>
         </div>
 
         {/* Exclusivo do Administrador Principal da Plataforma */}

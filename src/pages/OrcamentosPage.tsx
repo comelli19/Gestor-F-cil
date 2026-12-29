@@ -478,10 +478,10 @@ export function OrcamentosPage() {
         <form id="new-quote-form" onSubmit={handleCreate} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="orcamentospage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cliente *
               </label>
-              <select
+              <select id="orcamentospage-fld-1"
                 value={customerId}
                 onChange={(e) => setCustomerId(e.target.value)}
                 required
@@ -497,10 +497,10 @@ export function OrcamentosPage() {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="orcamentospage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Status inicial
               </label>
-              <select
+              <select id="orcamentospage-fld-2"
                 value={initialStatus}
                 onChange={(e) => setInitialStatus(e.target.value as QuoteStatus)}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -594,10 +594,10 @@ export function OrcamentosPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="orcamentospage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Validade
               </label>
-              <input
+              <input id="orcamentospage-fld-3"
                 type="date"
                 value={validUntil}
                 onChange={(e) => setValidUntil(e.target.value)}
@@ -605,10 +605,10 @@ export function OrcamentosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="orcamentospage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Desconto (R$)
               </label>
-              <input
+              <input id="orcamentospage-fld-4"
                 type="number"
                 step="0.01"
                 min="0"
@@ -618,10 +618,10 @@ export function OrcamentosPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="orcamentospage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Condições de pagamento
               </label>
-              <input
+              <input id="orcamentospage-fld-5"
                 type="text"
                 value={paymentTerms}
                 onChange={(e) => setPaymentTerms(e.target.value)}

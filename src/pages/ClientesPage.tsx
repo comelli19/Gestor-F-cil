@@ -437,10 +437,10 @@ export function ClientesPage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome completo ou Razão social *
               </label>
-              <input
+              <input id="clientespage-fld-1"
                 type="text"
                 required
                 value={formData.name}
@@ -451,7 +451,7 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 CPF ou CNPJ (opcional)
               </label>
               <div className="relative mt-1">
@@ -499,7 +499,7 @@ export function ClientesPage() {
               <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Situação
               </label>
-              <select
+              <select id="clientespage-fld-2"
                 value={formData.status}
                 onChange={(e) =>
                   setFormData({ ...formData, status: e.target.value as RecordStatus })
@@ -512,10 +512,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Telefone
               </label>
-              <input
+              <input id="clientespage-fld-3"
                 type="text"
                 value={formData.phone}
                 onChange={(e) =>
@@ -527,10 +527,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 WhatsApp
               </label>
-              <input
+              <input id="clientespage-fld-4"
                 type="text"
                 value={formData.whatsapp}
                 onChange={(e) =>
@@ -542,10 +542,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 E-mail
               </label>
-              <input
+              <input id="clientespage-fld-5"
                 type="email"
                 value={formData.email}
                 onChange={(e) => setFormData({ ...formData, email: e.target.value })}
@@ -555,10 +555,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 CEP
               </label>
-              <input
+              <input id="clientespage-fld-6"
                 type="text"
                 value={formData.cep}
                 onChange={(e) =>
@@ -570,10 +570,10 @@ export function ClientesPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-7" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Endereço
               </label>
-              <input
+              <input id="clientespage-fld-7"
                 type="text"
                 value={formData.address}
                 onChange={(e) => setFormData({ ...formData, address: e.target.value })}
@@ -583,10 +583,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-8" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cidade
               </label>
-              <input
+              <input id="clientespage-fld-8"
                 type="text"
                 value={formData.city}
                 onChange={(e) => setFormData({ ...formData, city: e.target.value })}
@@ -596,10 +596,10 @@ export function ClientesPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-9" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 UF
               </label>
-              <select
+              <select id="clientespage-fld-9"
                 value={formData.state}
                 onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
@@ -613,10 +613,10 @@ export function ClientesPage() {
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="clientespage-fld-10" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Observações
               </label>
-              <textarea
+              <textarea id="clientespage-fld-10"
                 rows={2}
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}

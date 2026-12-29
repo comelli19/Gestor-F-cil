@@ -832,10 +832,10 @@ export function AdminModulesPage({
         <form onSubmit={handleSaveModule} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="adminmodulespage-fld-1" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome exibido no menu *
               </label>
-              <input
+              <input id="adminmodulespage-fld-1"
                 type="text"
                 required
                 value={modForm.name}
@@ -846,10 +846,10 @@ export function AdminModulesPage({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="adminmodulespage-fld-2" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Identificador (slug) {editingModule ? '(fixo)' : '*'}
               </label>
-              <input
+              <input id="adminmodulespage-fld-2"
                 type="text"
                 disabled={Boolean(editingModule)}
                 value={modForm.slug}
@@ -861,10 +861,10 @@ export function AdminModulesPage({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="adminmodulespage-fld-3" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Descrição funcional
             </label>
-            <input
+            <input id="adminmodulespage-fld-3"
               type="text"
               value={modForm.description}
               onChange={(e) => setModForm({ ...modForm, description: e.target.value })}
@@ -875,10 +875,10 @@ export function AdminModulesPage({
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="adminmodulespage-fld-4" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Ícone
               </label>
-              <select
+              <select id="adminmodulespage-fld-4"
                 value={modForm.icon}
                 onChange={(e) => setModForm({ ...modForm, icon: e.target.value })}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -892,10 +892,10 @@ export function AdminModulesPage({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="adminmodulespage-fld-5" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Seção do menu
               </label>
-              <select
+              <select id="adminmodulespage-fld-5"
                 value={modForm.section}
                 onChange={(e) => setModForm({ ...modForm, section: e.target.value })}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -909,10 +909,10 @@ export function AdminModulesPage({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="adminmodulespage-fld-6" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Rota
               </label>
-              <input
+              <input id="adminmodulespage-fld-6"
                 type="text"
                 value={modForm.route}
                 onChange={(e) => setModForm({ ...modForm, route: e.target.value })}

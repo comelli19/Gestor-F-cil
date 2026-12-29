@@ -40,6 +40,9 @@ const ProdutosServicosPage = lazy(() =>
 const VendasPage = lazy(() =>
   import('./pages/VendasPage').then((m) => ({ default: m.VendasPage }))
 );
+const PublicQuotePage = lazy(() =>
+  import('./pages/PublicQuotePage').then((m) => ({ default: m.PublicQuotePage }))
+);
 
 function PageLoadingFallback() {
   return (
@@ -93,6 +96,15 @@ function GestorRouter() {
   } = useGestor();
 
   const [adminTab, setAdminTab] = useState<'empresas' | 'modulos' | 'auditoria'>('empresas');
+
+  if (currentPath.startsWith('/orcamento/')) {
+    const shareToken = currentPath.slice('/orcamento/'.length).split('/')[0] || '';
+    return (
+      <Suspense fallback={<PageLoadingFallback />}>
+        <PublicQuotePage shareToken={shareToken} />
+      </Suspense>
+    );
+  }
 
   if (authLoading) {
     return (

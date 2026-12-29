@@ -1,10 +1,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import dotenv from 'dotenv';
 import express, { NextFunction, Request, Response } from 'express';
 import {
   db,
+  clearFailedLoginInDb,
   closeDatabase,
   ensureAccountProvisioning,
   findUserBySessionToken,
@@ -14,14 +16,17 @@ import {
   getAuthorizedModulesForCompany,
   getCompanySettingsById,
   getCompanyState,
+  getWorkspaceVersionTag,
   hashPassword,
   hashSessionToken,
   initSchema,
+  isLoginLockedInDb,
   isModuleAuthorizedForCompany,
   mapModuleRow,
   nowIso,
   purgeExpiredSessions,
   recordAuditLog,
+  recordFailedLoginInDb,
   runWithCompanyStateTransaction,
   saveCompanyState,
   seedDatabase,
@@ -72,14 +77,62 @@ app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === 'true') {
   app.set('trust proxy', 1);
 }
-app.use((_req, res, next) => {
+
+const CSP_DIRECTIVES = [
+  "default-src 'self'",
+  IS_PRODUCTION
+    ? "script-src 'self'"
+    : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob:",
+  IS_PRODUCTION ? "connect-src 'self'" : "connect-src 'self' ws: wss:",
+  "frame-ancestors 'none'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+].join('; ');
+
+app.use((req, res, next) => {
+  if (IS_PRODUCTION && process.env.TRUST_PROXY === 'true' && req.headers['x-forwarded-proto'] === 'http') {
+    res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+    return;
+  }
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', CSP_DIRECTIVES);
+  if (IS_PRODUCTION) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
   next();
 });
+
+// Compressão Gzip nativa para respostas JSON/HTML/CSS/JS (> 1 KB) sem dependências externas.
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) {
+    next();
+    return;
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    const payload = JSON.stringify(body);
+    if (Buffer.byteLength(payload) < 1024 || res.getHeader('Content-Encoding')) {
+      return origJson(body);
+    }
+    const compressed = zlib.gzipSync(payload);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(compressed.length));
+    return res.end(compressed);
+  }) as typeof res.json;
+  next();
+});
+
 app.use(express.json({ limit: '2mb' }));
 
 // Bloqueia inserção de código, scripts ou tags HTML em campos de texto (exceto senhas).
@@ -198,50 +251,14 @@ function isSameOriginRequest(req: Request): boolean {
   return true;
 }
 
-// Limite de tentativas de login em memória (mitigação contra força bruta).
-// Para múltiplas instâncias em produção, prefira Redis ou rate limit no reverse proxy/edge.
+// Limite de tentativas de login persistido no PostgreSQL (sobrevive a reinícios e múltiplas instâncias).
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_ATTEMPTS = 3;
-const loginAttempts = new Map<string, { count: number; resetAt: number }>();
 const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
-
-// Limpeza periódica para evitar crescimento ilimitado de memória.
-setInterval(() => {
-  const now = Date.now();
-  for (const [key, entry] of loginAttempts.entries()) {
-    if (now > entry.resetAt) loginAttempts.delete(key);
-  }
-}, LOGIN_WINDOW_MS).unref();
 
 function getLoginAttemptKey(req: Request, email: string): string {
   const ip = req.ip || req.socket.remoteAddress || 'unknown';
   return `${ip}:${email}`;
-}
-
-function isLoginRateLimited(key: string): boolean {
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry) return false;
-  if (now > entry.resetAt) {
-    loginAttempts.delete(key);
-    return false;
-  }
-  return entry.count >= LOGIN_MAX_ATTEMPTS;
-}
-
-function recordFailedLogin(key: string): number {
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || now > entry.resetAt) {
-    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
-    return 1;
-  }
-  entry.count += 1;
-  return entry.count;
-}
-
-function clearFailedLogin(key: string): void {
-  loginAttempts.delete(key);
 }
 
 // Express 4 não encaminha automaticamente rejeições de handlers async para o middleware de erro.
@@ -408,6 +425,15 @@ async function requireClientCompany(req: AuthenticatedRequest, res: Response, ne
     (paramCompanyId && paramCompanyId !== req.auth.company_id) ||
     (adminHeaderCompanyId && adminHeaderCompanyId !== req.auth.company_id)
   ) {
+    await recordAuditLog({
+      actor_user_id: req.auth.id,
+      actor_email: req.auth.email,
+      action: 'SECURITY_CROSS_TENANT_BLOCKED',
+      target_type: 'company',
+      target_id: bodyCompanyId || queryCompanyId || paramCompanyId || adminHeaderCompanyId,
+      company_id: req.auth.company_id,
+      summary: `Tentativa bloqueada de acessar ou alterar dados de outra empresa em ${req.method} ${req.path}.`,
+    });
     res.status(403).json({
       error: 'Violação de isolamento de empresa: não é permitido acessar ou alterar dados de outra empresa.',
     });
@@ -419,10 +445,35 @@ async function requireClientCompany(req: AuthenticatedRequest, res: Response, ne
 
 function requireModuleEnabled(slug: string) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    const isMutating =
+      req.method === 'POST' ||
+      req.method === 'PUT' ||
+      req.method === 'PATCH' ||
+      req.method === 'DELETE';
+
     if (req.auth?.is_platform_admin) {
       if (!req.effectiveCompanyId) {
         res.status(404).json({ error: 'Nenhuma empresa selecionada para teste.' });
         return;
+      }
+      // Segurança e menor privilégio: admin visualiza todas as telas, mas não grava em módulos ocultos/desativados.
+      if (isMutating && !(await isModuleAuthorizedForCompany(req.effectiveCompanyId, slug))) {
+        res.status(403).json({
+          error: `Módulo "${slug}" está oculto para esta empresa. Habilite o módulo em Empresas e Liberações antes de gravar dados.`,
+          module_slug: slug,
+        });
+        return;
+      }
+      if (isMutating) {
+        await recordAuditLog({
+          actor_user_id: req.auth.id,
+          actor_email: req.auth.email,
+          action: 'ADMIN_COMPANY_MUTATION',
+          target_type: 'module_operation',
+          target_id: `${slug}:${req.path}`,
+          company_id: req.effectiveCompanyId,
+          summary: `Administrador executou ${req.method} ${req.path} no contexto da empresa ${req.effectiveCompanyId}.`,
+        });
       }
       next();
       return;
@@ -493,7 +544,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 
   const attemptKey = getLoginAttemptKey(req, email);
-  if (isLoginRateLimited(attemptKey)) {
+  if (await isLoginLockedInDb(attemptKey, LOGIN_MAX_ATTEMPTS)) {
     res.status(429).json({
       error: 'Acesso temporariamente bloqueado após 3 tentativas inválidas. Aguarde 15 minutos e tente novamente.',
     });
@@ -519,9 +570,18 @@ app.post('/api/auth/login', async (req, res) => {
     : verifyPassword(password, DUMMY_PASSWORD_HASH) && false;
 
   if (!userRow || !passwordOk) {
-    const attempts = recordFailedLogin(attemptKey);
+    const attempts = await recordFailedLoginInDb(attemptKey, LOGIN_WINDOW_MS);
     const remaining = Math.max(0, LOGIN_MAX_ATTEMPTS - attempts);
     if (remaining === 0) {
+      await recordAuditLog({
+        actor_user_id: userRow?.id ?? 'anonymous',
+        actor_email: email,
+        action: 'SECURITY_LOGIN_LOCKOUT',
+        target_type: 'auth',
+        target_id: email,
+        company_id: userRow?.company_id ?? null,
+        summary: `Bloqueio temporário de login (3 tentativas inválidas) para "${email}".`,
+      });
       res.status(429).json({
         error: 'Acesso temporariamente bloqueado após 3 tentativas inválidas. Aguarde 15 minutos e tente novamente.',
       });
@@ -548,7 +608,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
   }
 
-  clearFailedLogin(attemptKey);
+  await clearFailedLoginInDb(attemptKey);
   await purgeExpiredSessions();
 
   const token = crypto.randomBytes(32).toString('hex');
@@ -599,6 +659,7 @@ app.post('/api/auth/logout', requireAuth, async (req: AuthenticatedRequest, res)
 });
 
 app.get('/api/auth/me', requireAuth, async (req: AuthenticatedRequest, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   const user = req.auth!;
   if (user.is_platform_admin) {
     res.json({ user, company: null, modules: await getAllPlatformModules() });
@@ -607,6 +668,118 @@ app.get('/api/auth/me', requireAuth, async (req: AuthenticatedRequest, res) => {
   const company = user.company_id ? await getCompanySettingsById(user.company_id) : null;
   const modules = user.company_id ? await getAuthorizedModulesForCompany(user.company_id) : [];
   res.json({ user, company, modules });
+});
+
+app.post('/api/auth/change-password', requireAuth, async (req: AuthenticatedRequest, res) => {
+  const actor = req.auth!;
+  const currentPassword = String(req.body?.currentPassword ?? '');
+  const newPassword = String(req.body?.newPassword ?? '');
+  const minLen = actor.is_platform_admin ? 16 : 10;
+
+  if (!currentPassword || newPassword.length < minLen) {
+    res.status(400).json({
+      error: `Informe a senha atual e uma nova senha com pelo menos ${minLen} caracteres.`,
+    });
+    return;
+  }
+
+  if (currentPassword === newPassword) {
+    res.status(400).json({ error: 'A nova senha deve ser diferente da senha atual.' });
+    return;
+  }
+
+  const row = await db
+    .prepare('SELECT password_hash FROM users WHERE id = ?')
+    .get<{ password_hash: string }>(actor.id);
+
+  if (!row || !verifyPassword(currentPassword, row.password_hash)) {
+    res.status(401).json({ error: 'A senha atual informada está incorreta.' });
+    return;
+  }
+
+  const currentHashedToken = req.authToken ? hashSessionToken(req.authToken) : '';
+  await withTransaction(async (client) => {
+    await client.query('UPDATE users SET password_hash = $2 WHERE id = $1', [
+      actor.id,
+      hashPassword(newPassword),
+    ]);
+    // Encerra todas as outras sessões ativas do usuário, mantendo apenas a atual.
+    await client.query('DELETE FROM sessions WHERE user_id = $1 AND token != $2', [
+      actor.id,
+      currentHashedToken,
+    ]);
+  });
+
+  await recordAuditLog({
+    actor_user_id: actor.id,
+    actor_email: actor.email,
+    action: 'CHANGE_OWN_PASSWORD',
+    target_type: 'user',
+    target_id: actor.id,
+    company_id: actor.company_id,
+    summary: 'Alterou a própria senha e encerrou outras sessões ativas.',
+  });
+
+  res.json({ ok: true });
+});
+
+// Visualização pública somente-leitura de orçamento via share_token
+app.get('/api/public/quotes/:shareToken', async (req, res) => {
+  const token = String(req.params.shareToken ?? '').trim().toLowerCase();
+  if (!/^[a-f0-9]{24,64}$/.test(token)) {
+    res.status(404).json({ error: 'Orçamento não encontrado ou link inválido.' });
+    return;
+  }
+
+  const rows = await db
+    .prepare(
+      `SELECT c.id AS company_id, s.state_json
+       FROM company_business_state s
+       INNER JOIN companies c ON c.id = s.company_id
+       WHERE c.status = 'ativo'
+         AND s.state_json -> 'quotes' @> jsonb_build_array(jsonb_build_object('share_token', ?::text))
+       LIMIT 1`
+    )
+    .all<{ company_id: string; state_json: unknown }>(token);
+
+  const match = rows[0];
+  if (!match) {
+    res.status(404).json({ error: 'Orçamento não encontrado ou expirado.' });
+    return;
+  }
+
+  const company = await getCompanySettingsById(match.company_id);
+  const state = await getCompanyState(match.company_id);
+  const quote = state.quotes.find((q) => q.share_token === token);
+  if (!company || !quote) {
+    res.status(404).json({ error: 'Orçamento não encontrado.' });
+    return;
+  }
+
+  const customer = state.customers.find((c) => c.id === quote.customer_id);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    quote,
+    company,
+    customer: customer
+      ? {
+          id: customer.id,
+          company_id: customer.company_id,
+          name: customer.name,
+          document: '',
+          phone: customer.phone,
+          whatsapp: customer.whatsapp,
+          email: customer.email,
+          cep: customer.cep,
+          address: '',
+          city: customer.city,
+          state: customer.state,
+          notes: '',
+          status: customer.status,
+          created_at: customer.created_at,
+        }
+      : undefined,
+  });
 });
 
 // ==================== ROUTE / MODULE ACCESS GUARD ====================
@@ -621,6 +794,15 @@ app.get('/api/modules/check-access', requireAuth, async (req: AuthenticatedReque
   }
 
   if (routeQuery.startsWith('/admin')) {
+    await recordAuditLog({
+      actor_user_id: user.id,
+      actor_email: user.email,
+      action: 'SECURITY_ADMIN_ROUTE_BLOCKED',
+      target_type: 'route',
+      target_id: routeQuery,
+      company_id: user.company_id,
+      summary: `Tentativa bloqueada de acessar rota administrativa (${routeQuery}).`,
+    });
     res.status(403).json({
       allowed: false,
       error: 'Acesso negado: área administrativa exclusiva do desenvolvedor da plataforma.',
@@ -649,12 +831,23 @@ app.get('/api/modules/check-access', requireAuth, async (req: AuthenticatedReque
   res.json({ allowed: true, module: found });
 });
 
+// Checagem leve de versão do workspace (evita baixar todo o bootstrap quando nada mudou)
+app.get('/api/workspace/version', requireAuth, requireClientCompany, async (req: AuthenticatedRequest, res) => {
+  const companyId = req.effectiveCompanyId || '';
+  if (!companyId) {
+    res.json({ version: 'empty' });
+    return;
+  }
+  res.json({ version: await getWorkspaceVersionTag(companyId) });
+});
+
 // ==================== CLIENT WORKSPACE BOOTSTRAP ====================
 app.get('/api/workspace/bootstrap', requireAuth, requireClientCompany, async (req: AuthenticatedRequest, res) => {
   const companyId = req.effectiveCompanyId || '';
   const isAdminPreview = Boolean(req.auth!.is_platform_admin);
   if (isAdminPreview && !companyId) {
     res.json({
+      version: 'empty',
       company: null,
       modules: await getAllPlatformModules(),
       enabledModuleIdsForCompany: [],
@@ -692,7 +885,10 @@ app.get('/api/workspace/bootstrap', requireAuth, requireClientCompany, async (re
     enabledSlugs.has('ordens_servico') ||
     enabledSlugs.has('dashboard');
 
+  const version = await getWorkspaceVersionTag(companyId);
+
   res.json({
+    version,
     company,
     modules,
     enabledModuleIdsForCompany: authorizedForCompany.map((m) => m.id),
@@ -1037,8 +1233,8 @@ app.patch(
 app.post(
   '/api/modules/produtos/units/save',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('produtos'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1079,8 +1275,8 @@ app.post(
 app.delete(
   '/api/modules/produtos/units/:code',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('produtos'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1098,12 +1294,12 @@ app.delete(
   }
 );
 
-// M04: Estoque — Locais e Tipos de Movimentação personalizáveis
+// M04: Estoque — Locais e Tipos de Movimentação personalizáveis (exclusivo do Administrador Principal)
 app.post(
   '/api/modules/estoque/warehouses/save',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('estoque'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1146,8 +1342,8 @@ app.post(
 app.delete(
   '/api/modules/estoque/warehouses/:id',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('estoque'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1178,8 +1374,8 @@ app.delete(
 app.post(
   '/api/modules/estoque/movement-types/save',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('estoque'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1237,8 +1433,8 @@ app.post(
 app.delete(
   '/api/modules/estoque/movement-types/:id',
   requireAuth,
+  requirePlatformAdmin,
   requireClientCompany,
-  requireModuleEnabled('estoque'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
     const state = await getCompanyState(companyId);
@@ -1739,18 +1935,35 @@ app.post(
       return;
     }
 
-    const subtotal = roundCents(payload.items.reduce((acc, i) => acc + i.total, 0));
-    const total = roundCents(Math.max(0, subtotal - payload.discount));
+    const normalizedItems: Omit<QuoteItem, 'id'>[] = [];
+    for (const item of payload.items) {
+      const qty = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        res.status(400).json({ error: 'Itens do orçamento devem possuir quantidade positiva e preço válido.' });
+        return;
+      }
+      normalizedItems.push({
+        ...item,
+        quantity: qty,
+        unit_price: roundCents(unitPrice),
+        total: roundCents(qty * unitPrice),
+      });
+    }
+
+    const safeDiscount = Math.max(0, roundCents(Number(payload.discount) || 0));
+    const subtotal = roundCents(normalizedItems.reduce((acc, i) => acc + i.total, 0));
+    const total = roundCents(Math.max(0, subtotal - safeDiscount));
     const docNum = `ORC-${String(90 + state.quotes.length).padStart(4, '0')}`;
     const newQuote: Quote = {
-      id: `orc-${Date.now()}`,
+      id: `orc-${crypto.randomUUID()}`,
       company_id: companyId,
       document_number: docNum,
       customer_id: payload.customer_id,
       status: payload.status,
-      items: payload.items.map((item, idx) => ({ ...item, id: `qi-${Date.now()}-${idx}` })),
+      items: normalizedItems.map((item, idx) => ({ ...item, id: `qi-${Date.now()}-${idx}` })),
       subtotal,
-      discount: roundCents(payload.discount),
+      discount: safeDiscount,
       total,
       valid_until: payload.valid_until,
       payment_terms: payload.payment_terms,
@@ -2064,10 +2277,28 @@ app.post(
       notes: string;
     };
 
-    const items = Array.isArray(payload?.items) ? payload.items : [];
+    const rawItems = Array.isArray(payload?.items) ? payload.items : [];
     if (!payload?.customer_id || !payload?.requested_service?.trim()) {
       res.status(400).json({ error: 'Informe o cliente e o serviço solicitado na OS.' });
       return;
+    }
+
+    const items: Omit<ServiceOrderItem, 'id'>[] = [];
+    for (const item of rawItems) {
+      const qty = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      const unitCost = Number(item.unit_cost ?? 0);
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        res.status(400).json({ error: 'Itens da OS devem possuir quantidade positiva e preço válido.' });
+        return;
+      }
+      items.push({
+        ...item,
+        quantity: qty,
+        unit_price: roundCents(unitPrice),
+        unit_cost: Number.isFinite(unitCost) && unitCost >= 0 ? roundCents(unitCost) : 0,
+        total: roundCents(qty * unitPrice),
+      });
     }
 
     const defaultWh = state.warehouses[0]?.id ?? `wh-${companyId}-01`;
@@ -2091,12 +2322,13 @@ app.post(
       }
     }
 
+    const safeLaborCost = Math.max(0, roundCents(Number(payload.labor_cost) || 0));
     const itemsTotal = roundCents(items.reduce((acc, i) => acc + i.total, 0));
-    const total = roundCents(itemsTotal + (Number(payload.labor_cost) || 0));
+    const total = roundCents(itemsTotal + safeLaborCost);
     const docNum = `OS-${String(46 + state.serviceOrders.length).padStart(4, '0')}`;
 
     const newOs: ServiceOrder = {
-      id: `os-${Date.now()}`,
+      id: `os-${crypto.randomUUID()}`,
       company_id: companyId,
       document_number: docNum,
       customer_id: payload.customer_id,
@@ -2107,7 +2339,7 @@ app.post(
       technician: payload.technician,
       status: 'aberta',
       items: items.map((item, idx) => ({ ...item, id: `osi-${Date.now()}-${idx}` })),
-      labor_cost: roundCents(Number(payload.labor_cost) || 0),
+      labor_cost: safeLaborCost,
       total,
       opened_at: new Date().toISOString().slice(0, 10),
       expected_at: payload.expected_at,
@@ -3168,8 +3400,16 @@ async function startServer() {
   } else {
     const distPath = path.resolve(process.cwd(), 'dist');
     if (fs.existsSync(distPath)) {
-      app.use(express.static(distPath));
+      app.use(
+        '/assets',
+        express.static(path.join(distPath, 'assets'), {
+          maxAge: '1y',
+          immutable: true,
+        })
+      );
+      app.use(express.static(distPath, { maxAge: '1h' }));
       app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }
