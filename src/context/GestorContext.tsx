@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
   COMPANY_ID,
+  DEFAULT_PRODUCT_UNITS,
+  DEFAULT_STOCK_MOVEMENT_TYPES,
   INITIAL_COMPANY_SETTINGS,
   INITIAL_PAYMENT_METHODS,
   INITIAL_WAREHOUSES,
@@ -24,6 +26,7 @@ import {
   PaymentMethod,
   PlatformModule,
   Product,
+  ProductUnitOption,
   PurchaseOrder,
   Quote,
   QuoteItem,
@@ -37,6 +40,8 @@ import {
   ServiceOrderStatus,
   StockBalance,
   StockMovement,
+  StockMovementDirection,
+  StockMovementTypeOption,
   Warehouse,
 } from '../types/gestor';
 
@@ -50,12 +55,7 @@ interface StockMoveInput {
   product_id: string;
   warehouse_id: string;
   target_warehouse_id?: string;
-  movement_type:
-    | 'entrada_compra'
-    | 'saida_manual'
-    | 'ajuste_inventario'
-    | 'transferencia'
-    | 'devolucao_cliente';
+  movement_type: string;
   quantity: number;
   unit_cost?: number;
   reason?: string;
@@ -71,8 +71,10 @@ interface BootstrapResponse {
     paymentMethods: PaymentMethod[];
     customers: Customer[];
     products: Product[];
+    productUnits?: ProductUnitOption[];
     services: Service[];
     warehouses: Warehouse[];
+    stockMovementTypes?: StockMovementTypeOption[];
     stockBalances: StockBalance[];
     stockMovements: StockMovement[];
     sales: Sale[];
@@ -131,12 +133,23 @@ interface GestorContextValue {
   products: Product[];
   saveProduct: (data: Omit<Product, 'id' | 'company_id'>, editingId?: string) => void;
   toggleProductStatus: (id: string) => void;
+  productUnits: ProductUnitOption[];
+  saveProductUnit: (code: string, label: string, editingCode?: string) => Promise<boolean>;
+  deleteProductUnit: (code: string) => Promise<boolean>;
 
   services: Service[];
   saveService: (data: Omit<Service, 'id' | 'company_id'>, editingId?: string) => void;
   toggleServiceStatus: (id: string) => void;
 
   warehouses: Warehouse[];
+  saveWarehouse: (name: string, location: string, editingId?: string) => Promise<boolean>;
+  deleteWarehouse: (id: string) => Promise<boolean>;
+  stockMovementTypes: StockMovementTypeOption[];
+  saveStockMovementType: (
+    payload: { label: string; direction: StockMovementDirection; requires_reason: boolean },
+    editingId?: string
+  ) => Promise<boolean>;
+  deleteStockMovementType: (id: string) => Promise<boolean>;
   stockBalances: StockBalance[];
   stockMovements: StockMovement[];
   registerStockMovement: (input: StockMoveInput) => { ok: boolean; error?: string };
@@ -236,8 +249,12 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>(INITIAL_PAYMENT_METHODS);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [productUnits, setProductUnits] = useState<ProductUnitOption[]>(DEFAULT_PRODUCT_UNITS);
   const [services, setServices] = useState<Service[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>(INITIAL_WAREHOUSES);
+  const [stockMovementTypes, setStockMovementTypes] = useState<StockMovementTypeOption[]>(
+    DEFAULT_STOCK_MOVEMENT_TYPES
+  );
   const [stockBalances, setStockBalances] = useState<StockBalance[]>([]);
   const [stockMovements, setStockMovements] = useState<StockMovement[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
@@ -288,8 +305,18 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
     setPaymentMethods(boot.data.paymentMethods);
     setCustomers(boot.data.customers);
     setProducts(boot.data.products);
+    setProductUnits(
+      boot.data.productUnits && boot.data.productUnits.length > 0
+        ? boot.data.productUnits
+        : DEFAULT_PRODUCT_UNITS
+    );
     setServices(boot.data.services);
     setWarehouses(boot.data.warehouses.length ? boot.data.warehouses : INITIAL_WAREHOUSES);
+    setStockMovementTypes(
+      boot.data.stockMovementTypes && boot.data.stockMovementTypes.length > 0
+        ? boot.data.stockMovementTypes
+        : DEFAULT_STOCK_MOVEMENT_TYPES
+    );
     setStockBalances(boot.data.stockBalances);
     setStockMovements(boot.data.stockMovements);
     setSales(boot.data.sales);
@@ -765,9 +792,132 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const saveProductUnit: GestorContextValue['saveProductUnit'] = async (
+    code,
+    label,
+    editingCode
+  ) => {
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        productUnits: ProductUnitOption[];
+        products: Product[];
+      }>('/api/modules/produtos/units/save', {
+        method: 'POST',
+        body: { code, label, editingCode },
+      });
+      setProductUnits(res.productUnits);
+      if (res.products) setProducts(res.products);
+      notify(editingCode ? 'Unidade de medida atualizada.' : 'Unidade de medida adicionada.');
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
+  const deleteProductUnit: GestorContextValue['deleteProductUnit'] = async (code) => {
+    try {
+      const res = await apiRequest<{ ok: boolean; productUnits: ProductUnitOption[] }>(
+        `/api/modules/produtos/units/${encodeURIComponent(code)}`,
+        { method: 'DELETE' }
+      );
+      setProductUnits(res.productUnits);
+      notify('Unidade de medida removida.', 'info');
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
+  const saveWarehouse: GestorContextValue['saveWarehouse'] = async (name, location, editingId) => {
+    try {
+      const res = await apiRequest<{ ok: boolean; warehouses: Warehouse[] }>(
+        '/api/modules/estoque/warehouses/save',
+        { method: 'POST', body: { name, location, editingId } }
+      );
+      setWarehouses(res.warehouses);
+      notify(editingId ? 'Local de estoque atualizado.' : 'Local de estoque adicionado.');
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
+  const deleteWarehouse: GestorContextValue['deleteWarehouse'] = async (id) => {
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        warehouses: Warehouse[];
+        stockBalances: StockBalance[];
+      }>(`/api/modules/estoque/warehouses/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setWarehouses(res.warehouses);
+      setStockBalances(res.stockBalances);
+      notify('Local de estoque removido.', 'info');
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
+  const saveStockMovementType: GestorContextValue['saveStockMovementType'] = async (
+    payload,
+    editingId
+  ) => {
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        stockMovementTypes: StockMovementTypeOption[];
+      }>('/api/modules/estoque/movement-types/save', {
+        method: 'POST',
+        body: { ...payload, editingId },
+      });
+      setStockMovementTypes(res.stockMovementTypes);
+      notify(
+        editingId ? 'Tipo de movimentação atualizado.' : 'Tipo de movimentação adicionado.'
+      );
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
+  const deleteStockMovementType: GestorContextValue['deleteStockMovementType'] = async (id) => {
+    try {
+      const res = await apiRequest<{
+        ok: boolean;
+        stockMovementTypes: StockMovementTypeOption[];
+      }>(`/api/modules/estoque/movement-types/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      setStockMovementTypes(res.stockMovementTypes);
+      notify('Tipo de movimentação removido.', 'info');
+      return true;
+    } catch (err) {
+      handleBackendError(err);
+      return false;
+    }
+  };
+
   const registerStockMovement: GestorContextValue['registerStockMovement'] = (input) => {
     const product = products.find((p) => p.id === input.product_id);
     if (!product) return { ok: false, error: 'Produto não encontrado.' };
+
+    const typeConfig = stockMovementTypes.find((t) => t.id === input.movement_type) ?? {
+      id: input.movement_type,
+      label: input.movement_type,
+      direction:
+        input.movement_type === 'transferencia'
+          ? ('transferencia' as const)
+          : input.movement_type === 'saida_manual'
+            ? ('saida' as const)
+            : input.movement_type === 'ajuste_inventario'
+              ? ('ajuste' as const)
+              : ('entrada' as const),
+      requires_reason: input.movement_type === 'ajuste_inventario',
+    };
 
     const currentBalance = stockBalances.find(
       (b) => b.product_id === input.product_id && b.warehouse_id === input.warehouse_id
@@ -780,11 +930,11 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
 
     const available = currentBalance.physical_qty - currentBalance.reserved_qty;
 
-    if (input.movement_type === 'ajuste_inventario' && !input.reason?.trim()) {
-      return { ok: false, error: 'Ajuste de inventário exige justificativa (RN-13).' };
+    if (typeConfig.requires_reason && !input.reason?.trim()) {
+      return { ok: false, error: `O tipo "${typeConfig.label}" exige justificativa.` };
     }
 
-    if (input.movement_type === 'transferencia') {
+    if (typeConfig.direction === 'transferencia') {
       if (!input.target_warehouse_id || input.target_warehouse_id === input.warehouse_id) {
         return { ok: false, error: 'Selecione um local de destino diferente da origem.' };
       }
@@ -799,10 +949,8 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
       }
     } else {
       let delta = input.quantity;
-      if (input.movement_type === 'saida_manual') delta = -Math.abs(input.quantity);
-      if (input.movement_type === 'entrada_compra' || input.movement_type === 'devolucao_cliente') {
-        delta = Math.abs(input.quantity);
-      }
+      if (typeConfig.direction === 'saida') delta = -Math.abs(input.quantity);
+      if (typeConfig.direction === 'entrada') delta = Math.abs(input.quantity);
       if (delta === 0) {
         return { ok: false, error: 'Informe uma quantidade diferente de zero.' };
       }
@@ -826,17 +974,15 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
       .catch(handleBackendError);
 
     // Atualização otimista
-    if (input.movement_type === 'transferencia') {
+    if (typeConfig.direction === 'transferencia') {
       setStockBalances((prev) => {
         const afterOut = updateBalanceQty(prev, input.product_id, input.warehouse_id, -input.quantity);
         return updateBalanceQty(afterOut, input.product_id, input.target_warehouse_id!, input.quantity);
       });
     } else {
       let delta = input.quantity;
-      if (input.movement_type === 'saida_manual') delta = -Math.abs(input.quantity);
-      if (input.movement_type === 'entrada_compra' || input.movement_type === 'devolucao_cliente') {
-        delta = Math.abs(input.quantity);
-      }
+      if (typeConfig.direction === 'saida') delta = -Math.abs(input.quantity);
+      if (typeConfig.direction === 'entrada') delta = Math.abs(input.quantity);
       setStockBalances((prev) => updateBalanceQty(prev, input.product_id, input.warehouse_id, delta));
     }
 
@@ -1293,10 +1439,18 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
         products,
         saveProduct,
         toggleProductStatus,
+        productUnits,
+        saveProductUnit,
+        deleteProductUnit,
         services,
         saveService,
         toggleServiceStatus,
         warehouses,
+        saveWarehouse,
+        deleteWarehouse,
+        stockMovementTypes,
+        saveStockMovementType,
+        deleteStockMovementType,
         stockBalances,
         stockMovements,
         registerStockMovement,

@@ -28,6 +28,10 @@ import {
   verifyPassword,
   withTransaction,
 } from './server/db.ts';
+import {
+  DEFAULT_PRODUCT_UNITS,
+  DEFAULT_STOCK_MOVEMENT_TYPES,
+} from './src/data/mockData.ts';
 import { generateShareToken, onlyDigits, roundCents } from './src/lib/formatters.ts';
 import type {
   AuthUser,
@@ -36,6 +40,7 @@ import type {
   FinancialPayment,
   PaymentMethod,
   Product,
+  ProductUnitOption,
   PurchaseOrder,
   Quote,
   QuoteItem,
@@ -49,7 +54,10 @@ import type {
   ServiceOrderStatus,
   StockBalance,
   StockMovement,
+  StockMovementDirection,
   StockMovementType,
+  StockMovementTypeOption,
+  Warehouse,
 } from './src/types/gestor.ts';
 
 dotenv.config();
@@ -652,7 +660,8 @@ app.get('/api/workspace/bootstrap', requireAuth, requireClientCompany, async (re
       enabledModuleIdsForCompany: [],
       adminCompanies: await getAllCompaniesSummary(),
       data: {
-        paymentMethods: [], customers: [], products: [], services: [], warehouses: [],
+        paymentMethods: [], customers: [], products: [], productUnits: DEFAULT_PRODUCT_UNITS,
+        services: [], warehouses: [], stockMovementTypes: DEFAULT_STOCK_MOVEMENT_TYPES,
         stockBalances: [], stockMovements: [], sales: [], quotes: [], serviceOrders: [],
         financialEntries: [], financialPayments: [], purchaseOrders: [],
       },
@@ -698,6 +707,7 @@ app.get('/api/workspace/bootstrap', requireAuth, requireClientCompany, async (re
           : [],
       customers: allowCustomers ? state.customers : [],
       products: allowCatalog ? state.products : [],
+      productUnits: allowCatalog ? state.productUnits ?? DEFAULT_PRODUCT_UNITS : DEFAULT_PRODUCT_UNITS,
       services:
         isAdminPreview ||
         enabledSlugs.has('produtos') ||
@@ -712,6 +722,10 @@ app.get('/api/workspace/bootstrap', requireAuth, requireClientCompany, async (re
         enabledSlugs.has('ordens_servico')
           ? state.warehouses
           : [],
+      stockMovementTypes:
+        isAdminPreview || enabledSlugs.has('estoque')
+          ? state.stockMovementTypes ?? DEFAULT_STOCK_MOVEMENT_TYPES
+          : DEFAULT_STOCK_MOVEMENT_TYPES,
       stockBalances:
         isAdminPreview ||
         enabledSlugs.has('estoque') ||
@@ -1020,6 +1034,228 @@ app.patch(
   }
 );
 
+app.post(
+  '/api/modules/produtos/units/save',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('produtos'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const editingCode = req.body?.editingCode ? String(req.body.editingCode).trim().toUpperCase() : undefined;
+    const rawCode = String(req.body?.code ?? '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    const label = String(req.body?.label ?? '').trim();
+
+    if (!rawCode || !label) {
+      res.status(400).json({ error: 'Informe a sigla (ex.: KG, FATIA) e a descrição da unidade.' });
+      return;
+    }
+
+    const units = state.productUnits ?? [...DEFAULT_PRODUCT_UNITS];
+    const clash = units.find((u) => u.code === rawCode && u.code !== editingCode);
+    if (clash) {
+      res.status(409).json({ error: `Já existe uma unidade com a sigla "${rawCode}".` });
+      return;
+    }
+
+    if (editingCode) {
+      state.productUnits = units.map((u) =>
+        u.code === editingCode ? { code: rawCode, label } : u
+      );
+      if (editingCode !== rawCode) {
+        state.products = state.products.map((p) =>
+          p.unit === editingCode ? { ...p, unit: rawCode } : p
+        );
+      }
+    } else {
+      state.productUnits = [...units, { code: rawCode, label }];
+    }
+
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, productUnits: state.productUnits, products: state.products });
+  }
+);
+
+app.delete(
+  '/api/modules/produtos/units/:code',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('produtos'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const code = String(req.params.code).trim().toUpperCase();
+    const units = state.productUnits ?? [...DEFAULT_PRODUCT_UNITS];
+
+    if (units.length <= 1) {
+      res.status(400).json({ error: 'Mantenha ao menos uma unidade de medida cadastrada.' });
+      return;
+    }
+
+    state.productUnits = units.filter((u) => u.code !== code);
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, productUnits: state.productUnits });
+  }
+);
+
+// M04: Estoque — Locais e Tipos de Movimentação personalizáveis
+app.post(
+  '/api/modules/estoque/warehouses/save',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('estoque'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const editingId = req.body?.editingId ? String(req.body.editingId) : undefined;
+    const name = String(req.body?.name ?? '').trim();
+    const location = String(req.body?.location ?? '').trim();
+
+    if (!name) {
+      res.status(400).json({ error: 'Informe o nome do local de estoque.' });
+      return;
+    }
+
+    const dup = state.warehouses.find(
+      (w) => w.name.toLowerCase() === name.toLowerCase() && w.id !== editingId
+    );
+    if (dup) {
+      res.status(409).json({ error: `Já existe um local de estoque chamado "${name}".` });
+      return;
+    }
+
+    if (editingId) {
+      state.warehouses = state.warehouses.map((w) =>
+        w.id === editingId ? { ...w, name, location: location || w.location } : w
+      );
+    } else {
+      const created: Warehouse = {
+        id: `wh-${crypto.randomUUID().slice(0, 8)}`,
+        company_id: companyId,
+        name,
+        location: location || 'Unidade',
+      };
+      state.warehouses = [...state.warehouses, created];
+    }
+
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, warehouses: state.warehouses });
+  }
+);
+
+app.delete(
+  '/api/modules/estoque/warehouses/:id',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('estoque'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const id = String(req.params.id);
+
+    if (state.warehouses.length <= 1) {
+      res.status(400).json({ error: 'A empresa precisa manter pelo menos um local de estoque.' });
+      return;
+    }
+
+    const hasBalance = state.stockBalances.some(
+      (b) => b.warehouse_id === id && (b.physical_qty !== 0 || b.reserved_qty !== 0)
+    );
+    if (hasBalance) {
+      res.status(400).json({
+        error: 'Este local possui saldo ou reserva de estoque. Transfira ou zere o saldo antes de excluir.',
+      });
+      return;
+    }
+
+    state.warehouses = state.warehouses.filter((w) => w.id !== id);
+    state.stockBalances = state.stockBalances.filter((b) => b.warehouse_id !== id);
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, warehouses: state.warehouses, stockBalances: state.stockBalances });
+  }
+);
+
+app.post(
+  '/api/modules/estoque/movement-types/save',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('estoque'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const editingId = req.body?.editingId ? String(req.body.editingId) : undefined;
+    const label = String(req.body?.label ?? '').trim();
+    const rawDirection = String(req.body?.direction ?? 'entrada');
+    const validDirections: StockMovementDirection[] = ['entrada', 'saida', 'ajuste', 'transferencia'];
+    const direction: StockMovementDirection = validDirections.includes(
+      rawDirection as StockMovementDirection
+    )
+      ? (rawDirection as StockMovementDirection)
+      : 'entrada';
+    const requiresReason = Boolean(req.body?.requires_reason);
+
+    if (!label) {
+      res.status(400).json({ error: 'Informe o nome do tipo de movimentação.' });
+      return;
+    }
+
+    const list = state.stockMovementTypes ?? [...DEFAULT_STOCK_MOVEMENT_TYPES];
+    const dup = list.find(
+      (t) => t.label.toLowerCase() === label.toLowerCase() && t.id !== editingId
+    );
+    if (dup) {
+      res.status(409).json({ error: `Já existe um tipo de movimentação chamado "${label}".` });
+      return;
+    }
+
+    if (editingId) {
+      state.stockMovementTypes = list.map((t) =>
+        t.id === editingId ? { ...t, label, direction, requires_reason: requiresReason } : t
+      );
+    } else {
+      const slug = label
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 24);
+      const created: StockMovementTypeOption = {
+        id: `tipo_${slug || 'custom'}_${crypto.randomUUID().slice(0, 6)}`,
+        label,
+        direction,
+        requires_reason: requiresReason,
+      };
+      state.stockMovementTypes = [...list, created];
+    }
+
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, stockMovementTypes: state.stockMovementTypes });
+  }
+);
+
+app.delete(
+  '/api/modules/estoque/movement-types/:id',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('estoque'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const state = await getCompanyState(companyId);
+    const id = String(req.params.id);
+    const list = state.stockMovementTypes ?? [...DEFAULT_STOCK_MOVEMENT_TYPES];
+
+    if (list.length <= 1) {
+      res.status(400).json({ error: 'Mantenha ao menos um tipo de movimentação disponível.' });
+      return;
+    }
+
+    state.stockMovementTypes = list.filter((t) => t.id !== id);
+    await saveCompanyState(companyId, state);
+    res.json({ ok: true, stockMovementTypes: state.stockMovementTypes });
+  }
+);
+
 // M04: Estoque
 app.post(
   '/api/modules/estoque/movement',
@@ -1038,12 +1274,7 @@ app.post(
       product_id: string;
       warehouse_id: string;
       target_warehouse_id?: string;
-      movement_type:
-        | 'entrada_compra'
-        | 'saida_manual'
-        | 'ajuste_inventario'
-        | 'transferencia'
-        | 'devolucao_cliente';
+      movement_type: string;
       quantity: number;
       unit_cost?: number;
       reason?: string;
@@ -1056,6 +1287,21 @@ app.post(
       return;
     }
 
+    const typeOptions = state.stockMovementTypes ?? DEFAULT_STOCK_MOVEMENT_TYPES;
+    const typeConfig = typeOptions.find((t) => t.id === input.movement_type) ?? {
+      id: input.movement_type,
+      label: input.movement_type,
+      direction:
+        input.movement_type === 'transferencia'
+          ? ('transferencia' as const)
+          : input.movement_type === 'saida_manual'
+            ? ('saida' as const)
+            : input.movement_type === 'ajuste_inventario'
+              ? ('ajuste' as const)
+              : ('entrada' as const),
+      requires_reason: input.movement_type === 'ajuste_inventario',
+    };
+
     const currentBalance = state.stockBalances.find(
       (b) => b.product_id === input.product_id && b.warehouse_id === input.warehouse_id
     ) ?? {
@@ -1067,12 +1313,12 @@ app.post(
 
     const available = currentBalance.physical_qty - currentBalance.reserved_qty;
 
-    if (input.movement_type === 'ajuste_inventario' && !input.reason?.trim()) {
-      res.status(400).json({ error: 'Ajuste de inventário exige justificativa (RN-13).' });
+    if (typeConfig.requires_reason && !input.reason?.trim()) {
+      res.status(400).json({ error: `O tipo "${typeConfig.label}" exige justificativa.` });
       return;
     }
 
-    if (input.movement_type === 'transferencia') {
+    if (typeConfig.direction === 'transferencia') {
       if (!input.target_warehouse_id || input.target_warehouse_id === input.warehouse_id) {
         res.status(400).json({ error: 'Selecione um local de destino diferente da origem.' });
         return;
@@ -1113,7 +1359,7 @@ app.post(
         movement_type: 'transferencia_saida',
         quantity: -input.quantity,
         unit_cost: cost,
-        source_type: 'Transferência',
+        source_type: typeConfig.label || 'Transferência',
         source_id: refId,
         reason: input.reason || 'Transferência entre locais',
         created_by: input.responsible || req.auth!.name,
@@ -1127,7 +1373,7 @@ app.post(
         movement_type: 'transferencia_entrada',
         quantity: input.quantity,
         unit_cost: cost,
-        source_type: 'Transferência',
+        source_type: typeConfig.label || 'Transferência',
         source_id: refId,
         reason: input.reason || 'Transferência entre locais',
         created_by: input.responsible || req.auth!.name,
@@ -1140,13 +1386,10 @@ app.post(
     }
 
     let delta = Number(input.quantity);
-    const movType = input.movement_type as StockMovementType;
-    if (input.movement_type === 'saida_manual') {
+    const movType = typeConfig.id as StockMovementType;
+    if (typeConfig.direction === 'saida') {
       delta = -Math.abs(delta);
-    } else if (
-      input.movement_type === 'entrada_compra' ||
-      input.movement_type === 'devolucao_cliente'
-    ) {
+    } else if (typeConfig.direction === 'entrada') {
       delta = Math.abs(delta);
     }
 
@@ -1176,14 +1419,7 @@ app.post(
       movement_type: movType,
       quantity: delta,
       unit_cost: input.unit_cost ?? product.cost_price,
-      source_type:
-        movType === 'entrada_compra'
-          ? 'Compra'
-          : movType === 'ajuste_inventario'
-            ? 'Inventário'
-            : movType === 'devolucao_cliente'
-              ? 'Devolução'
-              : 'Mov. Manual',
+      source_type: typeConfig.label,
       source_id: `MOV-${String(state.stockMovements.length + 12).padStart(4, '0')}`,
       reason: input.reason,
       created_by: input.responsible || req.auth!.name,

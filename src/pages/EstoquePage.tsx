@@ -3,14 +3,18 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   History,
+  Pencil,
   Plus,
+  Settings2,
+  Trash2,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { useGestor } from '../context/GestorContext';
 import { formatCurrency, formatDateTime } from '../lib/formatters';
+import { StockMovementDirection, StockMovementTypeOption, Warehouse } from '../types/gestor';
 
-const MOVEMENT_LABELS: Record<string, string> = {
+const SYSTEM_MOVEMENT_LABELS: Record<string, string> = {
   entrada_compra: 'Entrada por compra',
   saida_manual: 'Saída manual',
   saida_venda: 'Saída por venda',
@@ -23,10 +27,22 @@ const MOVEMENT_LABELS: Record<string, string> = {
   estorno: 'Estorno',
 };
 
+const DIRECTION_LABELS: Record<StockMovementDirection, string> = {
+  entrada: 'Entrada (+)',
+  saida: 'Saída (-)',
+  ajuste: 'Ajuste livre (+/-)',
+  transferencia: 'Transferência entre locais',
+};
+
 export function EstoquePage() {
   const {
     products,
     warehouses,
+    saveWarehouse,
+    deleteWarehouse,
+    stockMovementTypes,
+    saveStockMovementType,
+    deleteStockMovementType,
     stockBalances,
     stockMovements,
     registerStockMovement,
@@ -38,23 +54,43 @@ export function EstoquePage() {
   const [warehouseFilter, setWarehouseFilter] = useState<string>('todos');
   const [alertOnly, setAlertOnly] = useState(false);
 
+  // Modal de Movimentação
   const [moveModalOpen, setMoveModalOpen] = useState(false);
   const [moveError, setMoveError] = useState('');
   const [moveForm, setMoveForm] = useState({
     product_id: products[0]?.id || '',
     warehouse_id: warehouses[0]?.id || '',
     target_warehouse_id: warehouses[1]?.id || '',
-    movement_type: 'entrada_compra' as
-      | 'entrada_compra'
-      | 'saida_manual'
-      | 'ajuste_inventario'
-      | 'transferencia'
-      | 'devolucao_cliente',
+    movement_type: stockMovementTypes[0]?.id || 'entrada_compra',
     quantity: 1,
     unit_cost: products[0]?.cost_price || 0,
     reason: '',
     responsible: userName,
   });
+
+  // Modal de Gerenciamento (Locais de estoque + Tipos de movimentação)
+  const [configOpen, setConfigOpen] = useState(false);
+  const [configTab, setConfigTab] = useState<'locais' | 'tipos'>('locais');
+
+  const [editingWhId, setEditingWhId] = useState<string | null>(null);
+  const [whName, setWhName] = useState('');
+  const [whLocation, setWhLocation] = useState('');
+
+  const [editingTypeId, setEditingTypeId] = useState<string | null>(null);
+  const [typeLabel, setTypeLabel] = useState('');
+  const [typeDirection, setTypeDirection] = useState<StockMovementDirection>('entrada');
+  const [typeRequiresReason, setTypeRequiresReason] = useState(false);
+
+  const selectedTypeConfig = useMemo(
+    () => stockMovementTypes.find((t) => t.id === moveForm.movement_type) ?? stockMovementTypes[0],
+    [stockMovementTypes, moveForm.movement_type]
+  );
+
+  const resolveMovementLabel = (typeId: string) => {
+    const custom = stockMovementTypes.find((t) => t.id === typeId);
+    if (custom) return custom.label;
+    return SYSTEM_MOVEMENT_LABELS[typeId] || typeId;
+  };
 
   const rows = useMemo(() => {
     const tracked = products.filter((p) => p.tracks_stock);
@@ -78,7 +114,7 @@ export function EstoquePage() {
         const bal = stockBalances.find(
           (b) => b.product_id === prod.id && b.warehouse_id === wh.id
         );
-        if (!bal && wh.id !== warehouses[0].id) continue;
+        if (!bal && warehouses[0] && wh.id !== warehouses[0].id) continue;
 
         const physical = bal?.physical_qty ?? 0;
         const reserved = bal?.reserved_qty ?? 0;
@@ -107,12 +143,13 @@ export function EstoquePage() {
   }, [products, warehouses, stockBalances, warehouseFilter, alertOnly]);
 
   const openMovementFor = (productId?: string, warehouseId?: string) => {
-    const prod = products.find((p) => p.id === (productId || products[0]?.id));
+    const tracked = products.filter((p) => p.tracks_stock);
+    const prod = tracked.find((p) => p.id === productId) || tracked[0];
     setMoveForm({
       product_id: prod?.id || '',
       warehouse_id: warehouseId || warehouses[0]?.id || '',
       target_warehouse_id: warehouses[1]?.id || warehouses[0]?.id || '',
-      movement_type: 'entrada_compra',
+      movement_type: stockMovementTypes[0]?.id || 'entrada_compra',
       quantity: 1,
       unit_cost: prod?.cost_price || 0,
       reason: '',
@@ -120,6 +157,61 @@ export function EstoquePage() {
     });
     setMoveError('');
     setMoveModalOpen(true);
+  };
+
+  const openConfigModal = (initialTab: 'locais' | 'tipos') => {
+    setConfigTab(initialTab);
+    setEditingWhId(null);
+    setWhName('');
+    setWhLocation('');
+    setEditingTypeId(null);
+    setTypeLabel('');
+    setTypeDirection('entrada');
+    setTypeRequiresReason(false);
+    setConfigOpen(true);
+  };
+
+  const handleSaveWarehouse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!whName.trim()) return;
+    const ok = await saveWarehouse(whName.trim(), whLocation.trim(), editingWhId ?? undefined);
+    if (ok) {
+      setEditingWhId(null);
+      setWhName('');
+      setWhLocation('');
+    }
+  };
+
+  const startEditWarehouse = (wh: Warehouse) => {
+    setEditingWhId(wh.id);
+    setWhName(wh.name);
+    setWhLocation(wh.location);
+  };
+
+  const handleSaveType = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!typeLabel.trim()) return;
+    const ok = await saveStockMovementType(
+      {
+        label: typeLabel.trim(),
+        direction: typeDirection,
+        requires_reason: typeRequiresReason,
+      },
+      editingTypeId ?? undefined
+    );
+    if (ok) {
+      setEditingTypeId(null);
+      setTypeLabel('');
+      setTypeDirection('entrada');
+      setTypeRequiresReason(false);
+    }
+  };
+
+  const startEditType = (t: StockMovementTypeOption) => {
+    setEditingTypeId(t.id);
+    setTypeLabel(t.label);
+    setTypeDirection(t.direction);
+    setTypeRequiresReason(t.requires_reason);
   };
 
   const handleMoveSubmit = (e: React.FormEvent) => {
@@ -141,6 +233,10 @@ export function EstoquePage() {
     }
     setMoveModalOpen(false);
   };
+
+  const isTransfer = selectedTypeConfig?.direction === 'transferencia';
+  const isAdjustment = selectedTypeConfig?.direction === 'ajuste';
+  const requiresReason = Boolean(selectedTypeConfig?.requires_reason);
 
   return (
     <div className="space-y-5">
@@ -177,11 +273,12 @@ export function EstoquePage() {
           {tab === 'posicao' && (
             <>
               <select
+                aria-label="Filtrar por local de estoque"
                 value={warehouseFilter}
                 onChange={(e) => setWarehouseFilter(e.target.value)}
                 className="h-10 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-700 focus:border-teal-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               >
-                <option value="todos">Todos os locais</option>
+                <option value="todos">Todos os locais ({warehouses.length})</option>
                 {warehouses.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name}
@@ -205,14 +302,25 @@ export function EstoquePage() {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => openMovementFor()}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap shrink-0 dark:bg-teal-600 dark:hover:bg-teal-500"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Movimentar estoque</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openConfigModal('locais')}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <Settings2 className="h-4 w-4" />
+            <span>Locais e tipos</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => openMovementFor()}
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-teal-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-teal-800 whitespace-nowrap shrink-0 dark:bg-teal-600 dark:hover:bg-teal-500"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Movimentar estoque</span>
+          </button>
+        </div>
       </div>
 
       {/* Posição Atual */}
@@ -323,7 +431,7 @@ export function EstoquePage() {
                       </td>
                       <td className="px-5 py-3 text-xs">
                         <p className="font-medium text-slate-800 dark:text-slate-200">
-                          {MOVEMENT_LABELS[mov.movement_type] || mov.movement_type}
+                          {resolveMovementLabel(mov.movement_type)}
                         </p>
                         <p className="font-mono-tabular text-slate-500 dark:text-slate-400">
                           {mov.source_type} · {mov.source_id}
@@ -391,32 +499,43 @@ export function EstoquePage() {
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Tipo de movimentação *
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="stock-move-type" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Tipo de movimentação *
+              </label>
+              <button
+                type="button"
+                onClick={() => openConfigModal('tipos')}
+                className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+              >
+                Editar opções
+              </button>
+            </div>
             <select
+              id="stock-move-type"
               value={moveForm.movement_type}
               onChange={(e) =>
                 setMoveForm({
                   ...moveForm,
-                  movement_type: e.target.value as typeof moveForm.movement_type,
+                  movement_type: e.target.value,
                 })
               }
               className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
             >
-              <option value="entrada_compra">Entrada por compra</option>
-              <option value="saida_manual">Saída manual</option>
-              <option value="ajuste_inventario">Ajuste de inventário (+/-)</option>
-              <option value="devolucao_cliente">Devolução de cliente</option>
-              <option value="transferencia">Transferência entre locais</option>
+              {stockMovementTypes.map((opt) => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.label} ({DIRECTION_LABELS[opt.direction]})
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            <label htmlFor="stock-move-prod" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Produto *
             </label>
             <select
+              id="stock-move-prod"
               value={moveForm.product_id}
               onChange={(e) => {
                 const prod = products.find((p) => p.id === e.target.value);
@@ -440,10 +559,20 @@ export function EstoquePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                {moveForm.movement_type === 'transferencia' ? 'Local de origem *' : 'Local de estoque *'}
-              </label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="stock-move-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  {isTransfer ? 'Local de origem *' : 'Local de estoque *'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => openConfigModal('locais')}
+                  className="text-xs font-medium text-teal-700 hover:underline dark:text-teal-400"
+                >
+                  Editar locais
+                </button>
+              </div>
               <select
+                id="stock-move-wh"
                 value={moveForm.warehouse_id}
                 onChange={(e) => setMoveForm({ ...moveForm, warehouse_id: e.target.value })}
                 className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
@@ -456,12 +585,13 @@ export function EstoquePage() {
               </select>
             </div>
 
-            {moveForm.movement_type === 'transferencia' ? (
+            {isTransfer ? (
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="stock-move-target-wh" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Local de destino *
                 </label>
                 <select
+                  id="stock-move-target-wh"
                   value={moveForm.target_warehouse_id}
                   onChange={(e) =>
                     setMoveForm({ ...moveForm, target_warehouse_id: e.target.value })
@@ -477,10 +607,11 @@ export function EstoquePage() {
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                <label htmlFor="stock-move-cost" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Custo unitário (R$)
                 </label>
                 <input
+                  id="stock-move-cost"
                   type="number"
                   step="0.01"
                   min="0"
@@ -496,13 +627,11 @@ export function EstoquePage() {
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-                Quantidade{' '}
-                {moveForm.movement_type === 'ajuste_inventario'
-                  ? '(use negativo para baixar)'
-                  : '*'}
+              <label htmlFor="stock-move-qty" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Quantidade {isAdjustment ? '(use negativo para baixar)' : '*'}
               </label>
               <input
+                id="stock-move-qty"
                 type="number"
                 step="1"
                 required
@@ -515,10 +644,11 @@ export function EstoquePage() {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="stock-move-resp" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Responsável *
               </label>
               <input
+                id="stock-move-resp"
                 type="text"
                 required
                 value={moveForm.responsible}
@@ -529,12 +659,13 @@ export function EstoquePage() {
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
-              Justificativa / Observação{' '}
-              {moveForm.movement_type === 'ajuste_inventario' ? '*' : '(opcional)'}
+            <label htmlFor="stock-move-reason" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Justificativa / Observação {requiresReason ? '*' : '(opcional)'}
             </label>
             <textarea
+              id="stock-move-reason"
               rows={2}
+              required={requiresReason}
               value={moveForm.reason}
               onChange={(e) => setMoveForm({ ...moveForm, reason: e.target.value })}
               placeholder="Ex.: Conferência física mensal, nota de compra, ajuste de avaria..."
@@ -542,6 +673,257 @@ export function EstoquePage() {
             />
           </div>
         </form>
+      </Modal>
+
+      {/* Modal de Personalização de Locais e Tipos de Movimentação */}
+      <Modal
+        open={configOpen}
+        onClose={() => setConfigOpen(false)}
+        title="Personalizar locais e tipos de movimentação"
+        subtitle="Adicione, edite ou remova locais de estoque e opções de movimentação conforme a operação da empresa."
+        maxWidthClass="max-w-2xl"
+        footer={
+          <button
+            type="button"
+            onClick={() => setConfigOpen(false)}
+            className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Concluir
+          </button>
+        }
+      >
+        <div className="space-y-4">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setConfigTab('locais')}
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                configTab === 'locais'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Locais de estoque ({warehouses.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfigTab('tipos')}
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                configTab === 'tipos'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400'
+              }`}
+            >
+              Tipos de movimentação ({stockMovementTypes.length})
+            </button>
+          </div>
+
+          {configTab === 'locais' ? (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleSaveWarehouse}
+                className="grid grid-cols-1 gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-12 dark:border-slate-800 dark:bg-slate-950/50"
+              >
+                <div className="sm:col-span-5">
+                  <label htmlFor="wh-name-input" className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Nome do local *
+                  </label>
+                  <input
+                    id="wh-name-input"
+                    type="text"
+                    required
+                    value={whName}
+                    onChange={(e) => setWhName(e.target.value)}
+                    placeholder="Ex.: Depósito Cozinha, Vitrine..."
+                    className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="sm:col-span-4">
+                  <label htmlFor="wh-loc-input" className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                    Referência / Endereço
+                  </label>
+                  <input
+                    id="wh-loc-input"
+                    type="text"
+                    value={whLocation}
+                    onChange={(e) => setWhLocation(e.target.value)}
+                    placeholder="Ex.: Loja 1, Fundos..."
+                    className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+                  />
+                </div>
+                <div className="flex items-end gap-1.5 sm:col-span-3">
+                  <button
+                    type="submit"
+                    className="h-9 flex-1 rounded-lg bg-teal-700 px-3 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                  >
+                    {editingWhId ? 'Salvar' : 'Adicionar'}
+                  </button>
+                  {editingWhId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingWhId(null);
+                        setWhName('');
+                        setWhLocation('');
+                      }}
+                      className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </form>
+
+              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                {warehouses.map((wh) => (
+                  <div key={wh.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <div>
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {wh.name}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {wh.location || 'Sem referência'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEditWarehouse(wh)}
+                        aria-label={`Editar local ${wh.name}`}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Editar</span>
+                      </button>
+                      {warehouses.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deleteWarehouse(wh.id)}
+                          aria-label={`Remover local ${wh.name}`}
+                          className="inline-flex h-8 items-center justify-center rounded-md border border-rose-200 px-2 text-rose-600 hover:bg-rose-50 dark:border-rose-800/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <form
+                onSubmit={handleSaveType}
+                className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50"
+              >
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-12">
+                  <div className="sm:col-span-6">
+                    <label htmlFor="mov-type-label" className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Nome da opção *
+                    </label>
+                    <input
+                      id="mov-type-label"
+                      type="text"
+                      required
+                      value={typeLabel}
+                      onChange={(e) => setTypeLabel(e.target.value)}
+                      placeholder="Ex.: Perda / Avaria, Consumo interno, Produção..."
+                      className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <label htmlFor="mov-type-dir" className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Comportamento no saldo *
+                    </label>
+                    <select
+                      id="mov-type-dir"
+                      value={typeDirection}
+                      onChange={(e) => setTypeDirection(e.target.value as StockMovementDirection)}
+                      className="mt-1 block h-9 w-full rounded-lg border border-slate-300 bg-white px-3 py-0 text-xs dark:border-slate-700 dark:bg-slate-950"
+                    >
+                      <option value="entrada">Entrada (+) — soma ao estoque</option>
+                      <option value="saida">Saída (-) — subtrai do estoque</option>
+                      <option value="ajuste">Ajuste livre (+/-)</option>
+                      <option value="transferencia">Transferência entre locais</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                    <input
+                      type="checkbox"
+                      checked={typeRequiresReason}
+                      onChange={(e) => setTypeRequiresReason(e.target.checked)}
+                      className="h-4 w-4 accent-teal-700"
+                    />
+                    <span>Exigir justificativa obrigatória ao registrar</span>
+                  </label>
+
+                  <div className="flex items-center gap-1.5">
+                    {editingTypeId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingTypeId(null);
+                          setTypeLabel('');
+                          setTypeDirection('entrada');
+                          setTypeRequiresReason(false);
+                        }}
+                        className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                    <button
+                      type="submit"
+                      className="h-8 rounded-lg bg-teal-700 px-3.5 text-xs font-semibold text-white hover:bg-teal-800 dark:bg-teal-600"
+                    >
+                      {editingTypeId ? 'Salvar alterações' : 'Adicionar opção'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
+                {stockMovementTypes.map((opt) => (
+                  <div key={opt.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <div>
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                        {opt.label}
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {DIRECTION_LABELS[opt.direction]}
+                        {opt.requires_reason ? ' · Justificativa obrigatória' : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => startEditType(opt)}
+                        aria-label={`Editar tipo ${opt.label}`}
+                        className="inline-flex h-8 items-center gap-1 rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        <span>Editar</span>
+                      </button>
+                      {stockMovementTypes.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => deleteStockMovementType(opt.id)}
+                          aria-label={`Remover tipo ${opt.label}`}
+                          className="inline-flex h-8 items-center justify-center rounded-md border border-rose-200 px-2 text-rose-600 hover:bg-rose-50 dark:border-rose-800/60 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

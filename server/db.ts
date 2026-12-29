@@ -18,6 +18,7 @@ import type {
   PaymentMethod,
   PlatformModule,
   Product,
+  ProductUnitOption,
   PurchaseOrder,
   Quote,
   Sale,
@@ -25,15 +26,22 @@ import type {
   ServiceOrder,
   StockBalance,
   StockMovement,
+  StockMovementTypeOption,
   Warehouse,
 } from '../src/types/gestor.ts';
+import {
+  DEFAULT_PRODUCT_UNITS,
+  DEFAULT_STOCK_MOVEMENT_TYPES,
+} from '../src/data/mockData.ts';
 
 export interface CompanyBusinessState {
   paymentMethods: PaymentMethod[];
   customers: Customer[];
   products: Product[];
+  productUnits?: ProductUnitOption[];
   services: Service[];
   warehouses: Warehouse[];
+  stockMovementTypes?: StockMovementTypeOption[];
   stockBalances: StockBalance[];
   stockMovements: StockMovement[];
   sales: Sale[];
@@ -436,11 +444,36 @@ const EMPTY_STATE = (companyId: string): CompanyBusinessState => ({
     { id: 'pm-dinheiro', name: 'Dinheiro', type: 'dinheiro', active: true },
     { id: 'pm-credito', name: 'Cartão de Crédito', type: 'cartao_credito', active: true },
   ],
-  customers: [], products: [], services: [],
+  customers: [],
+  products: [],
+  productUnits: [...DEFAULT_PRODUCT_UNITS],
+  services: [],
   warehouses: [{ id: `wh-${companyId}-01`, company_id: companyId, name: 'Matriz Principal', location: 'Sede' }],
-  stockBalances: [], stockMovements: [], sales: [], quotes: [], serviceOrders: [],
-  financialEntries: [], financialPayments: [], purchaseOrders: [],
+  stockMovementTypes: [...DEFAULT_STOCK_MOVEMENT_TYPES],
+  stockBalances: [],
+  stockMovements: [],
+  sales: [],
+  quotes: [],
+  serviceOrders: [],
+  financialEntries: [],
+  financialPayments: [],
+  purchaseOrders: [],
 });
+
+function normalizeCompanyState(companyId: string, raw: CompanyBusinessState): CompanyBusinessState {
+  return {
+    ...EMPTY_STATE(companyId),
+    ...raw,
+    productUnits:
+      Array.isArray(raw.productUnits) && raw.productUnits.length > 0
+        ? raw.productUnits
+        : [...DEFAULT_PRODUCT_UNITS],
+    stockMovementTypes:
+      Array.isArray(raw.stockMovementTypes) && raw.stockMovementTypes.length > 0
+        ? raw.stockMovementTypes
+        : [...DEFAULT_STOCK_MOVEMENT_TYPES],
+  };
+}
 
 const stateLockStorage = new AsyncLocalStorage<{ companyId: string; client: PoolClient }>();
 
@@ -459,15 +492,19 @@ export async function getCompanyState(companyId: string): Promise<CompanyBusines
     );
     const raw = result.rows[0]?.state_json;
     if (!raw) return EMPTY_STATE(companyId);
-    return typeof raw === 'string' ? (JSON.parse(raw) as CompanyBusinessState) : raw;
+    const parsed = typeof raw === 'string' ? (JSON.parse(raw) as CompanyBusinessState) : raw;
+    return normalizeCompanyState(companyId, parsed);
   }
 
   const row = await db.prepare('SELECT state_json FROM company_business_state WHERE company_id = ?').get<{
     state_json: CompanyBusinessState | string;
   }>(companyId);
   if (!row) return EMPTY_STATE(companyId);
-  if (typeof row.state_json === 'string') return JSON.parse(row.state_json) as CompanyBusinessState;
-  return row.state_json;
+  const parsed =
+    typeof row.state_json === 'string'
+      ? (JSON.parse(row.state_json) as CompanyBusinessState)
+      : row.state_json;
+  return normalizeCompanyState(companyId, parsed);
 }
 
 export async function saveCompanyState(companyId: string, state: CompanyBusinessState): Promise<void> {

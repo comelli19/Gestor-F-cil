@@ -122,6 +122,20 @@ export interface StockBalance {
   reserved_qty: number;
 }
 
+export type StockMovementDirection = 'entrada' | 'saida' | 'ajuste' | 'transferencia';
+
+export interface StockMovementTypeOption {
+  id: string;
+  label: string;
+  direction: StockMovementDirection;
+  requires_reason: boolean;
+}
+
+export interface ProductUnitOption {
+  code: string;
+  label: string;
+}
+
 export type StockMovementType =
   | 'entrada_compra'
   | 'saida_manual'
@@ -132,7 +146,8 @@ export type StockMovementType =
   | 'ajuste_inventario'
   | 'transferencia_saida'
   | 'transferencia_entrada'
-  | 'estorno';
+  | 'estorno'
+  | (string & {});
 
 export interface StockMovement {
   id: string;
