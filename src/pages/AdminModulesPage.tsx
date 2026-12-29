@@ -47,6 +47,7 @@ export function AdminModulesPage({
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [togglingKeys, setTogglingKeys] = useState<Set<string>>(() => new Set());
 
   // Modal Criar / Editar Módulo
   const [moduleModalOpen, setModuleModalOpen] = useState(false);
@@ -130,6 +131,34 @@ export function AdminModulesPage({
   };
 
   const handleToggleCompanyModule = async (companyId: string, moduleId: string, nextVal: boolean) => {
+    const key = `${companyId}:${moduleId}`;
+    if (togglingKeys.has(key)) return;
+
+    const previousOverview = overview;
+    setTogglingKeys((prev) => new Set(prev).add(key));
+    setOverview((prev) => {
+      if (!prev) return prev;
+      const exists = prev.companyModules.some(
+        (cm) => cm.company_id === companyId && cm.module_id === moduleId
+      );
+      const nextBindings = exists
+        ? prev.companyModules.map((cm) =>
+            cm.company_id === companyId && cm.module_id === moduleId
+              ? { ...cm, enabled: nextVal, updated_at: new Date().toISOString() }
+              : cm
+          )
+        : [
+            ...prev.companyModules,
+            {
+              company_id: companyId,
+              module_id: moduleId,
+              enabled: nextVal,
+              updated_at: new Date().toISOString(),
+            },
+          ];
+      return { ...prev, companyModules: nextBindings };
+    });
+
     try {
       const res = await apiRequest<{ ok: boolean; overview: AdminOverviewResponse }>(
         `/api/admin/companies/${companyId}/modules/${moduleId}`,
@@ -139,26 +168,57 @@ export function AdminModulesPage({
       void refreshWorkspace();
       notify(nextVal ? 'Módulo habilitado para a empresa.' : 'Módulo desabilitado para a empresa.');
     } catch (err) {
+      if (previousOverview) setOverview(previousOverview);
       notify(err instanceof Error ? err.message : 'Erro ao atualizar vínculo.', 'error');
+    } finally {
+      setTogglingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
   const handleToggleModuleGlobal = async (mod: PlatformModule) => {
+    const key = `global:${mod.id}`;
+    if (togglingKeys.has(key)) return;
+
+    const previousOverview = overview;
+    const nextActive = !mod.is_active;
+    setTogglingKeys((prev) => new Set(prev).add(key));
+    setOverview((prev) =>
+      prev
+        ? {
+            ...prev,
+            modules: prev.modules.map((m) =>
+              m.id === mod.id ? { ...m, is_active: nextActive } : m
+            ),
+          }
+        : prev
+    );
+
     try {
       const res = await apiRequest<{ ok: boolean; overview: AdminOverviewResponse }>(
         `/api/admin/modules/${mod.id}`,
-        { method: 'PATCH', body: { is_active: !mod.is_active } }
+        { method: 'PATCH', body: { is_active: nextActive } }
       );
       setOverview(res.overview);
       void refreshWorkspace();
       notify(
-        !mod.is_active
+        nextActive
           ? `Módulo "${mod.name}" ativado globalmente.`
           : `Módulo "${mod.name}" desativado globalmente.`,
         'info'
       );
     } catch (err) {
+      if (previousOverview) setOverview(previousOverview);
       notify(err instanceof Error ? err.message : 'Erro ao alterar status global.', 'error');
+    } finally {
+      setTogglingKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(key);
+        return next;
+      });
     }
   };
 
@@ -525,16 +585,21 @@ export function AdminModulesPage({
                           </span>
                           <button
                             type="button"
-                            disabled={lockedDashboard}
+                            disabled={lockedDashboard || togglingKeys.has(`${selectedCompany.id}:${mod.id}`)}
                             onClick={() =>
                               handleToggleCompanyModule(selectedCompany.id, mod.id, !enabled)
                             }
                             className={`h-8 rounded-lg px-3 text-xs font-semibold transition-colors whitespace-nowrap ${
                               lockedDashboard
                                 ? 'cursor-not-allowed border border-slate-200 bg-slate-100 text-slate-400 dark:border-slate-800 dark:bg-slate-800'
-                                : enabled
-                                  ? 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800/70 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40'
-                                  : 'bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500'
+                                : togglingKeys.has(`${selectedCompany.id}:${mod.id}`)
+                                  ? 'cursor-wait opacity-70 ' +
+                                    (enabled
+                                      ? 'border border-rose-200 bg-white text-rose-700 dark:border-rose-800/70 dark:bg-slate-900 dark:text-rose-300'
+                                      : 'bg-teal-700 text-white dark:bg-teal-600')
+                                  : enabled
+                                    ? 'border border-rose-200 bg-white text-rose-700 hover:bg-rose-50 dark:border-rose-800/70 dark:bg-slate-900 dark:text-rose-300 dark:hover:bg-rose-950/40'
+                                    : 'bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-600 dark:hover:bg-teal-500'
                             }`}
                           >
                             {lockedDashboard

@@ -2570,52 +2570,64 @@ app.put(
     const moduleId = String(req.params.moduleId);
     const enabled = Boolean(req.body?.enabled);
 
-    const company = await db
-      .prepare('SELECT id, name FROM companies WHERE id = ?')
-      .get(companyId) as { id: string; name: string } | undefined;
-    const mod = await db
-      .prepare('SELECT id, slug, name, is_core FROM modules WHERE id = ?')
-      .get(moduleId) as { id: string; slug: string; name: string; is_core: number } | undefined;
+    const lookup = await db
+      .prepare(
+        `SELECT c.name AS company_name, m.name AS module_name, m.is_core, cm.enabled AS prev_enabled
+         FROM companies c
+         CROSS JOIN modules m
+         LEFT JOIN company_modules cm ON cm.company_id = c.id AND cm.module_id = m.id
+         WHERE c.id = ? AND m.id = ?`
+      )
+      .get<{
+        company_name: string;
+        module_name: string;
+        is_core: number;
+        prev_enabled: number | null;
+      }>(companyId, moduleId);
 
-    if (!company || !mod) {
+    if (!lookup) {
       res.status(404).json({ error: 'Empresa ou módulo não encontrado.' });
       return;
     }
 
-    if (mod.is_core === 1 && !enabled) {
-      res.status(400).json({ error: `O módulo essencial "${mod.name}" não pode ser desabilitado para uma empresa.` });
+    if (lookup.is_core === 1 && !enabled) {
+      res.status(400).json({
+        error: `O módulo essencial "${lookup.module_name}" não pode ser desabilitado para uma empresa.`,
+      });
       return;
     }
 
-    const prevRow = await db
-      .prepare('SELECT enabled FROM company_modules WHERE company_id = ? AND module_id = ?')
-      .get(companyId, moduleId) as { enabled: number } | undefined;
-
     const ts = nowIso();
-    await withTransaction(async (client) => {
-      await client.query(
-        `INSERT INTO company_modules (id, company_id, module_id, enabled, updated_at)
-         VALUES ($1, $2, $3, $4, $5)
-         ON CONFLICT(company_id, module_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at`,
-        [`cm-${companyId}-${moduleId}`, companyId, moduleId, enabled ? 1 : 0, ts]
+    // UPSERT + auditoria atômicos em uma única query (reduz latência de round-trip com o Supabase).
+    await db
+      .prepare(
+        `WITH upserted AS (
+           INSERT INTO company_modules (id, company_id, module_id, enabled, updated_at)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(company_id, module_id) DO UPDATE SET enabled = EXCLUDED.enabled, updated_at = EXCLUDED.updated_at
+           RETURNING enabled
+         )
+         INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
+         SELECT ?, ?, ?, ?, 'company_module', ?, ?, ?, ?, ?, ?
+         FROM upserted`
+      )
+      .run(
+        `cm-${companyId}-${moduleId}`,
+        companyId,
+        moduleId,
+        enabled ? 1 : 0,
+        ts,
+        `aud-${crypto.randomUUID().slice(0, 12)}`,
+        actor.id,
+        actor.email,
+        enabled ? 'ENABLE_COMPANY_MODULE' : 'DISABLE_COMPANY_MODULE',
+        `${companyId}:${moduleId}`,
+        companyId,
+        `${enabled ? 'Habilitou' : 'Desabilitou'} o módulo "${lookup.module_name}" para "${lookup.company_name}".`,
+        JSON.stringify({ enabled: lookup.prev_enabled === 1 }),
+        JSON.stringify({ enabled }),
+        ts
       );
-      await client.query(
-        `INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
-         VALUES ($1, $2, $3, $4, 'company_module', $5, $6, $7, $8, $9, $10)`,
-        [
-          `aud-${crypto.randomUUID().slice(0, 12)}`,
-          actor.id,
-          actor.email,
-          enabled ? 'ENABLE_COMPANY_MODULE' : 'DISABLE_COMPANY_MODULE',
-          `${companyId}:${moduleId}`,
-          companyId,
-          `${enabled ? 'Habilitou' : 'Desabilitou'} o módulo "${mod.name}" para "${company.name}".`,
-          JSON.stringify({ enabled: prevRow ? prevRow.enabled === 1 : false }),
-          JSON.stringify({ enabled }),
-          ts,
-        ]
-      );
-    });
 
     res.json({ ok: true, overview: await getAdminOverview() });
   }

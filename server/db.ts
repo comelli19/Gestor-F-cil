@@ -580,21 +580,27 @@ export async function getAdminOverview(): Promise<{
   auditLogs: AuditLogEntry[];
   userEmailsByCompany: Record<string, string>;
 }> {
-  const companies = await getAllCompaniesSummary();
-  const modules = await getAllPlatformModules();
-  const rawBindings = await db.prepare(
-    'SELECT company_id, module_id, enabled, updated_at FROM company_modules'
-  ).all<{ company_id: string; module_id: string; enabled: number; updated_at: string }>();
+  const [companies, modules, rawBindings, auditLogs, userRows] = await Promise.all([
+    getAllCompaniesSummary(),
+    getAllPlatformModules(),
+    db.prepare('SELECT company_id, module_id, enabled, updated_at FROM company_modules').all<{
+      company_id: string;
+      module_id: string;
+      enabled: number;
+      updated_at: string;
+    }>(),
+    db.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 80').all<AuditLogEntry>(),
+    db.prepare(
+      'SELECT company_id, email FROM users WHERE is_platform_admin = 0 AND company_id IS NOT NULL'
+    ).all<{ company_id: string; email: string }>(),
+  ]);
+
   const companyModules: CompanyModuleBinding[] = rawBindings.map((binding) => ({
     company_id: binding.company_id,
     module_id: binding.module_id,
     enabled: Number(binding.enabled) === 1,
     updated_at: binding.updated_at,
   }));
-  const auditLogs = await db.prepare('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 80').all<AuditLogEntry>();
-  const userRows = await db.prepare(
-    'SELECT company_id, email FROM users WHERE is_platform_admin = 0 AND company_id IS NOT NULL'
-  ).all<{ company_id: string; email: string }>();
   const userEmailsByCompany: Record<string, string> = {};
   for (const row of userRows) userEmailsByCompany[row.company_id] = row.email;
   return { companies, modules, companyModules, auditLogs, userEmailsByCompany };
