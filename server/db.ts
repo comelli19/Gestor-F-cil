@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import dotenv from 'dotenv';
 import { readFileSync } from 'node:fs';
@@ -51,7 +52,7 @@ if (!connectionString) {
 }
 
 const caCert = readFileSync(
-  resolve(process.cwd(), 'certs', 'prod-ca-2021.crt'),
+  resolve(process.cwd(), 'Certs', 'prod-ca-2021.crt'),
   'utf8'
 );
 
@@ -59,12 +60,16 @@ const databaseUrl = new URL(connectionString);
 databaseUrl.searchParams.delete('sslmode');
 databaseUrl.searchParams.delete('sslrootcert');
 
+const useSsl = process.env.DATABASE_SSL !== 'false' || process.env.NODE_ENV === 'production';
+
 const pool = new Pool({
   connectionString: databaseUrl.toString(),
-  ssl: {
-    ca: caCert,
-    rejectUnauthorized: true,
-  },
+  ssl: useSsl
+    ? {
+        ca: caCert,
+        rejectUnauthorized: true,
+      }
+    : undefined,
   max: Number(process.env.DATABASE_POOL_MAX || 10),
   idleTimeoutMillis: 30_000,
   connectionTimeoutMillis: 15_000,
@@ -116,6 +121,10 @@ export async function withTransaction<T>(work: (client: PoolClient) => Promise<T
 
 export async function closeDatabase(): Promise<void> {
   await pool.end();
+}
+
+export async function purgeExpiredSessions(): Promise<void> {
+  await db.prepare('DELETE FROM sessions WHERE expires_at < NOW()').run();
 }
 
 export function nowIso(): string {
@@ -431,7 +440,26 @@ const EMPTY_STATE = (companyId: string): CompanyBusinessState => ({
   financialEntries: [], financialPayments: [], purchaseOrders: [],
 });
 
+const stateLockStorage = new AsyncLocalStorage<{ companyId: string; client: PoolClient }>();
+
 export async function getCompanyState(companyId: string): Promise<CompanyBusinessState> {
+  const locked = stateLockStorage.getStore();
+  if (locked && locked.companyId === companyId) {
+    await locked.client.query(
+      `INSERT INTO company_business_state (company_id, state_json, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (company_id) DO NOTHING`,
+      [companyId, JSON.stringify(EMPTY_STATE(companyId)), nowIso()]
+    );
+    const result = await locked.client.query<{ state_json: CompanyBusinessState | string }>(
+      'SELECT state_json FROM company_business_state WHERE company_id = $1 FOR UPDATE',
+      [companyId]
+    );
+    const raw = result.rows[0]?.state_json;
+    if (!raw) return EMPTY_STATE(companyId);
+    return typeof raw === 'string' ? (JSON.parse(raw) as CompanyBusinessState) : raw;
+  }
+
   const row = await db.prepare('SELECT state_json FROM company_business_state WHERE company_id = ?').get<{
     state_json: CompanyBusinessState | string;
   }>(companyId);
@@ -441,12 +469,77 @@ export async function getCompanyState(companyId: string): Promise<CompanyBusines
 }
 
 export async function saveCompanyState(companyId: string, state: CompanyBusinessState): Promise<void> {
+  const locked = stateLockStorage.getStore();
+  if (locked && locked.companyId === companyId) {
+    await locked.client.query(
+      `INSERT INTO company_business_state (company_id, state_json, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (company_id) DO UPDATE
+       SET state_json = EXCLUDED.state_json, updated_at = EXCLUDED.updated_at`,
+      [companyId, JSON.stringify(state), nowIso()]
+    );
+    return;
+  }
   await db.prepare(`
     INSERT INTO company_business_state (company_id, state_json, updated_at)
     VALUES (?, ?::jsonb, ?)
     ON CONFLICT (company_id) DO UPDATE
     SET state_json = EXCLUDED.state_json, updated_at = EXCLUDED.updated_at
   `).run(companyId, JSON.stringify(state), nowIso());
+}
+
+/**
+ * Executa uma operação dentro de uma transação PostgreSQL com contexto de lock por empresa.
+ * Chamadas a getCompanyState(companyId) adquirem SELECT ... FOR UPDATE até o COMMIT/ROLLBACK.
+ */
+export async function runWithCompanyStateTransaction<T>(
+  companyId: string,
+  work: () => Promise<T>
+): Promise<T> {
+  return withTransaction(async (client) => {
+    return stateLockStorage.run({ companyId, client }, work);
+  });
+}
+
+/**
+ * Executa leitura e gravação do estado JSONB da empresa dentro de uma transação
+ * com row-level lock (FOR UPDATE), evitando lost updates em requisições simultâneas.
+ */
+export async function withLockedCompanyState<T>(
+  companyId: string,
+  work: (state: CompanyBusinessState) => Promise<T> | T
+): Promise<T> {
+  return withTransaction(async (client) => {
+    await client.query(
+      `INSERT INTO company_business_state (company_id, state_json, updated_at)
+       VALUES ($1, $2::jsonb, $3)
+       ON CONFLICT (company_id) DO NOTHING`,
+      [companyId, JSON.stringify(EMPTY_STATE(companyId)), nowIso()]
+    );
+
+    const locked = await client.query<{ state_json: CompanyBusinessState | string }>(
+      'SELECT state_json FROM company_business_state WHERE company_id = $1 FOR UPDATE',
+      [companyId]
+    );
+
+    const raw = locked.rows[0]?.state_json;
+    const state: CompanyBusinessState = raw
+      ? typeof raw === 'string'
+        ? (JSON.parse(raw) as CompanyBusinessState)
+        : raw
+      : EMPTY_STATE(companyId);
+
+    const result = await work(state);
+
+    await client.query(
+      `UPDATE company_business_state
+       SET state_json = $2::jsonb, updated_at = $3
+       WHERE company_id = $1`,
+      [companyId, JSON.stringify(state), nowIso()]
+    );
+
+    return result;
+  });
 }
 
 export async function recordAuditLog(entry: {

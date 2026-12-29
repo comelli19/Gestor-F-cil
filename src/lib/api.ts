@@ -1,46 +1,14 @@
-const TOKEN_STORAGE_KEY = 'gestor_facil_token';
-let memoryToken: string | null = null;
+const LEGACY_TOKEN_STORAGE_KEY = 'gestor_facil_token';
 
-export function getStoredToken(): string | null {
-  if (memoryToken) return memoryToken;
+/** Remove tokens legados que possam ter ficado salvos em Web Storage em versões anteriores. */
+export function clearLegacyStoredToken(): void {
   try {
-    const ls = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (ls) {
-      memoryToken = ls;
-      return ls;
-    }
+    localStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
   } catch {
     // ignore storage failures
   }
   try {
-    const ss = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (ss) {
-      memoryToken = ss;
-      return ss;
-    }
-  } catch {
-    // ignore storage failures
-  }
-  return null;
-}
-
-export function setStoredToken(token: string | null): void {
-  memoryToken = token;
-  try {
-    if (token) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage failures
-  }
-  try {
-    if (token) {
-      sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
+    sessionStorage.removeItem(LEGACY_TOKEN_STORAGE_KEY);
   } catch {
     // ignore storage failures
   }
@@ -89,19 +57,14 @@ export async function apiRequest<T>(
   options: {
     method?: string;
     body?: unknown;
-    token?: string | null;
     adminCompanyId?: string | null;
   } = {}
 ): Promise<T> {
-  const token = options.token !== undefined ? options.token : getStoredToken();
   const adminCompanyId =
     options.adminCompanyId !== undefined ? options.adminCompanyId : getAdminPreviewCompanyId();
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
-  }
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
   }
   if (adminCompanyId) {
     headers['X-Admin-Company-Id'] = adminCompanyId;
@@ -110,6 +73,7 @@ export async function apiRequest<T>(
   const res = await fetch(url, {
     method: options.method ?? 'GET',
     headers,
+    credentials: 'same-origin',
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 

@@ -20,7 +20,9 @@ import {
   isModuleAuthorizedForCompany,
   mapModuleRow,
   nowIso,
+  purgeExpiredSessions,
   recordAuditLog,
+  runWithCompanyStateTransaction,
   saveCompanyState,
   seedDatabase,
   verifyPassword,
@@ -53,23 +55,167 @@ import type {
 dotenv.config();
 
 const PORT = Number(process.env.PORT || 3000);
+const SESSION_COOKIE_NAME = 'gestor_facil_session';
+const SESSION_MAX_AGE_MS = 1000 * 60 * 60 * 24 * 7;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+
 const app = express();
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  next();
+});
 app.use(express.json({ limit: '2mb' }));
 
+function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const cookies: Record<string, string> = {};
+  if (!cookieHeader) return cookies;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        cookies[key] = decodeURIComponent(val);
+      } catch {
+        cookies[key] = val;
+      }
+    }
+  }
+  return cookies;
+}
+
+function setSessionCookie(res: Response, token: string): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    `Max-Age=${Math.floor(SESSION_MAX_AGE_MS / 1000)}`,
+  ];
+  if (IS_PRODUCTION) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res: Response): void {
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Strict',
+    'Max-Age=0',
+  ];
+  if (IS_PRODUCTION) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function isSameOriginRequest(req: Request): boolean {
+  const host = req.headers.host;
+  if (!host) return true;
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      return new URL(origin).host === host;
+    } catch {
+      return false;
+    }
+  }
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      return new URL(referer).host === host;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Limite simples de tentativas de login em memória (mitigação contra força bruta).
+// Para múltiplas instâncias em produção, prefira Redis ou rate limit no reverse proxy/edge.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_ATTEMPTS = 10;
+const loginAttempts = new Map<string, { count: number; resetAt: number }>();
+const DUMMY_PASSWORD_HASH = hashPassword(crypto.randomBytes(24).toString('hex'));
+
+// Limpeza periódica para evitar crescimento ilimitado de memória.
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, entry] of loginAttempts.entries()) {
+    if (now > entry.resetAt) loginAttempts.delete(key);
+  }
+}, LOGIN_WINDOW_MS).unref();
+
+function getLoginAttemptKey(req: Request, email: string): string {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  return `${ip}:${email}`;
+}
+
+function isLoginRateLimited(key: string): boolean {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry) return false;
+  if (now > entry.resetAt) {
+    loginAttempts.delete(key);
+    return false;
+  }
+  return entry.count >= LOGIN_MAX_ATTEMPTS;
+}
+
+function recordFailedLogin(key: string): void {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(key, { count: 1, resetAt: now + LOGIN_WINDOW_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearFailedLogin(key: string): void {
+  loginAttempts.delete(key);
+}
+
 // Express 4 não encaminha automaticamente rejeições de handlers async para o middleware de erro.
+// Também garante lock transacional (SELECT ... FOR UPDATE) em mutações de /api/modules/*.
 const routeMethods = ['get', 'post', 'put', 'patch', 'delete'] as const;
 for (const method of routeMethods) {
   const original = app[method].bind(app) as (...args: any[]) => any;
-  (app as any)[method] = (...args: any[]) => original(...args.map((handler: any) => {
-    if (typeof handler !== 'function') return handler;
-    return (req: Request, res: Response, next: NextFunction) => {
-      try {
-        Promise.resolve(handler(req, res, next)).catch(next);
-      } catch (error) {
-        next(error);
-      }
-    };
-  }));
+  (app as any)[method] = (...args: any[]) => {
+    const isModuleMutation =
+      (method === 'post' || method === 'put' || method === 'patch' || method === 'delete') &&
+      typeof args[0] === 'string' &&
+      args[0].startsWith('/api/modules/');
+    const lastIndex = args.length - 1;
+
+    return original(
+      ...args.map((handler: any, idx: number) => {
+        if (typeof handler !== 'function') return handler;
+        return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+          try {
+            const run =
+              isModuleMutation && idx === lastIndex && req.effectiveCompanyId
+                ? () =>
+                    runWithCompanyStateTransaction(req.effectiveCompanyId!, () =>
+                      Promise.resolve(handler(req, res, next))
+                    )
+                : () => Promise.resolve(handler(req, res, next));
+            run().catch(next);
+          } catch (error) {
+            next(error);
+          }
+        };
+      })
+    );
+  };
 }
 
 
@@ -79,22 +225,38 @@ interface AuthenticatedRequest extends Request {
   effectiveCompanyId?: string;
 }
 
-function extractToken(req: Request): string | null {
+function extractToken(req: Request): { token: string | null; source: 'bearer' | 'cookie' | null } {
   const header = req.headers.authorization;
   if (header && header.startsWith('Bearer ')) {
-    return header.slice(7).trim();
+    const token = header.slice(7).trim();
+    return { token: token || null, source: token ? 'bearer' : null };
   }
-  return null;
+  const cookies = parseCookies(req.headers.cookie);
+  const cookieToken = cookies[SESSION_COOKIE_NAME];
+  if (cookieToken) {
+    return { token: cookieToken, source: 'cookie' };
+  }
+  return { token: null, source: null };
 }
 
 async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> {
-  const token = extractToken(req);
+  const { token, source } = extractToken(req);
   if (!token) {
     res.status(401).json({ error: 'Sessão não autenticada. Faça login para continuar.' });
     return;
   }
+  const isStateChanging =
+    req.method === 'POST' ||
+    req.method === 'PUT' ||
+    req.method === 'PATCH' ||
+    req.method === 'DELETE';
+  if (source === 'cookie' && isStateChanging && !isSameOriginRequest(req)) {
+    res.status(403).json({ error: 'Origem da requisição inválida (proteção CSRF).' });
+    return;
+  }
   const user = await findUserBySessionToken(token);
   if (!user) {
+    if (source === 'cookie') clearSessionCookie(res);
     res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
     return;
   }
@@ -258,6 +420,14 @@ app.post('/api/auth/login', async (req, res) => {
     return;
   }
 
+  const attemptKey = getLoginAttemptKey(req, email);
+  if (isLoginRateLimited(attemptKey)) {
+    res.status(429).json({
+      error: 'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.',
+    });
+    return;
+  }
+
   const userRow = await db
     .prepare('SELECT * FROM users WHERE LOWER(email) = ?')
     .get(email) as
@@ -272,7 +442,12 @@ app.post('/api/auth/login', async (req, res) => {
       }
     | undefined;
 
-  if (!userRow || !verifyPassword(password, userRow.password_hash)) {
+  const passwordOk = userRow
+    ? verifyPassword(password, userRow.password_hash)
+    : verifyPassword(password, DUMMY_PASSWORD_HASH) && false;
+
+  if (!userRow || !passwordOk) {
+    recordFailedLogin(attemptKey);
     res.status(401).json({ error: 'E-mail ou senha inválidos.' });
     return;
   }
@@ -282,14 +457,19 @@ app.post('/api/auth/login', async (req, res) => {
     return;
   }
 
+  clearFailedLogin(attemptKey);
+  await purgeExpiredSessions();
+
   const token = crypto.randomBytes(32).toString('hex');
   const createdAt = nowIso();
-  const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24 * 7).toISOString();
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_MS).toISOString();
 
   await db.prepare(
     `INSERT INTO sessions (token, user_id, company_id, is_platform_admin, expires_at, created_at)
      VALUES (?, ?, ?, ?, ?, ?)`
   ).run(hashSessionToken(token), userRow.id, userRow.company_id, userRow.is_platform_admin, expiresAt, createdAt);
+
+  setSessionCookie(res, token);
 
   const user: AuthUser = {
     id: userRow.id,
@@ -302,7 +482,6 @@ app.post('/api/auth/login', async (req, res) => {
 
   if (user.is_platform_admin) {
     res.json({
-      token,
       user,
       company: null,
       modules: await getAllPlatformModules(),
@@ -314,7 +493,6 @@ app.post('/api/auth/login', async (req, res) => {
   const modules = user.company_id ? await getAuthorizedModulesForCompany(user.company_id) : [];
 
   res.json({
-    token,
     user,
     company,
     modules,
@@ -325,6 +503,7 @@ app.post('/api/auth/logout', requireAuth, async (req: AuthenticatedRequest, res)
   if (req.authToken) {
     await db.prepare('DELETE FROM sessions WHERE token = ?').run(hashSessionToken(req.authToken));
   }
+  clearSessionCookie(res);
   res.json({ ok: true });
 });
 
@@ -672,7 +851,11 @@ app.post(
   requireModuleEnabled('estoque'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
-    const company = await getCompanySettingsById(companyId)!;
+    const company = await getCompanySettingsById(companyId);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
     const state = await getCompanyState(companyId);
     const input = req.body as {
       product_id: string;
@@ -843,7 +1026,11 @@ app.post(
   requireModuleEnabled('vendas'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
-    const company = await getCompanySettingsById(companyId)!;
+    const company = await getCompanySettingsById(companyId);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
     const state = await getCompanyState(companyId);
     const payload = req.body as {
       customer_id: string | null;
@@ -862,14 +1049,35 @@ app.post(
       return;
     }
 
-    const subtotal = roundCents(payload.items.reduce((acc, i) => acc + i.total, 0));
-    const total = roundCents(Math.max(0, subtotal - payload.discount + payload.addition));
+    const normalizedItems: Omit<SaleItem, 'id'>[] = [];
+    for (const item of payload.items) {
+      const qty = Number(item.quantity);
+      const unitPrice = Number(item.unit_price);
+      const unitCost = Number(item.unit_cost ?? 0);
+      if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        res.status(400).json({ error: 'Itens da venda devem possuir quantidade positiva e preço válido.' });
+        return;
+      }
+      normalizedItems.push({
+        ...item,
+        quantity: qty,
+        unit_price: roundCents(unitPrice),
+        unit_cost: Number.isFinite(unitCost) && unitCost >= 0 ? roundCents(unitCost) : 0,
+        total: roundCents(qty * unitPrice),
+      });
+    }
+
+    const safeDiscount = Math.max(0, roundCents(Number(payload.discount) || 0));
+    const safeAddition = Math.max(0, roundCents(Number(payload.addition) || 0));
+    const safePaidAmount = Math.max(0, roundCents(Number(payload.paid_amount) || 0));
+    const subtotal = roundCents(normalizedItems.reduce((acc, i) => acc + i.total, 0));
+    const total = roundCents(Math.max(0, subtotal - safeDiscount + safeAddition));
     const docNum = `VND-${String(108 + state.sales.length).padStart(4, '0')}`;
     const today = new Date().toISOString().slice(0, 10);
     const defaultWh = state.warehouses[0]?.id ?? `wh-${companyId}-01`;
 
     if (payload.status !== 'rascunho' && !company.allow_negative_stock) {
-      for (const item of payload.items) {
+      for (const item of normalizedItems) {
         const prod = state.products.find((p) => p.id === item.product_id);
         if (prod?.tracks_stock) {
           const bal = state.stockBalances.find(
@@ -887,19 +1095,19 @@ app.post(
     }
 
     const newSale: Sale = {
-      id: `sale-${Date.now()}`,
+      id: `sale-${crypto.randomUUID()}`,
       company_id: companyId,
       document_number: docNum,
       customer_id: payload.customer_id,
       status: payload.status,
-      items: payload.items.map((item, idx) => ({ ...item, id: `si-${Date.now()}-${idx}` })),
+      items: normalizedItems.map((item, idx) => ({ ...item, id: `si-${Date.now()}-${idx}` })),
       subtotal,
-      discount: roundCents(payload.discount),
-      addition: roundCents(payload.addition),
+      discount: safeDiscount,
+      addition: safeAddition,
       total,
       payment_method_id: payload.payment_method_id,
       payment_condition: payload.payment_condition,
-      paid_amount: roundCents(payload.paid_amount),
+      paid_amount: Math.min(total, safePaidAmount),
       sale_date: today,
       notes: payload.notes,
     };
@@ -1182,7 +1390,11 @@ app.post(
       return;
     }
 
-    const company = await getCompanySettingsById(companyId)!;
+    const company = await getCompanySettingsById(companyId);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
     const state = await getCompanyState(companyId);
     const quoteId = String(req.params.id);
     const quote = state.quotes.find((q) => q.id === quoteId);
@@ -1420,7 +1632,11 @@ app.post(
   requireModuleEnabled('ordens_servico'),
   async (req: AuthenticatedRequest, res) => {
     const companyId = req.effectiveCompanyId!;
-    const company = await getCompanySettingsById(companyId)!;
+    const company = await getCompanySettingsById(companyId);
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
     const state = await getCompanyState(companyId);
     const payload = req.body as {
       customer_id: string;
@@ -1805,12 +2021,17 @@ app.patch(
     }>;
 
     // Cliente NUNCA pode alterar enabled_modules ou plan por aqui
+    const nextName = body.name !== undefined ? String(body.name).trim() : current.name;
+    if (!nextName) {
+      res.status(400).json({ error: 'O nome da empresa não pode ficar vazio.' });
+      return;
+    }
     await db.prepare(
       `UPDATE companies
        SET name = ?, legal_name = ?, document = ?, email = ?, phone = ?, address = ?, city = ?, state = ?, allow_negative_stock = ?
        WHERE id = ?`
     ).run(
-      body.name ?? current.name,
+      nextName,
       body.legal_name ?? current.legal_name,
       body.document !== undefined ? onlyDigits(body.document) : current.document,
       body.email ?? current.email,
@@ -2321,6 +2542,10 @@ async function startServer() {
   await initSchema();
   await seedDatabase();
   await ensureAccountProvisioning();
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'Rota da API não encontrada.' });
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');

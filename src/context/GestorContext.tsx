@@ -8,10 +8,9 @@ import {
 import {
   ApiError,
   apiRequest,
+  clearLegacyStoredToken,
   getAdminPreviewCompanyId,
-  getStoredToken,
   setAdminPreviewCompanyId as storeAdminPreviewCompanyId,
-  setStoredToken,
 } from '../lib/api';
 import { generateShareToken, onlyDigits, roundCents } from '../lib/formatters';
 import {
@@ -302,8 +301,6 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const refreshWorkspace = useCallback(async () => {
-    const token = getStoredToken();
-    if (!token) return;
     try {
       const me = await apiRequest<{
         user: AuthUser;
@@ -315,7 +312,7 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
       applyBootstrapData(boot);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
-        setStoredToken(null);
+        clearLegacyStoredToken();
         storeAdminPreviewCompanyId(null);
         setAuthUser(null);
         setAuthorizedModules([]);
@@ -378,15 +375,11 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('popstate', onPopState);
   }, [authUser, verifyCurrentRoute]);
 
-  // Boot inicial da sessão
+  // Boot inicial da sessão (via cookie HttpOnly)
   useEffect(() => {
     let active = true;
+    clearLegacyStoredToken();
     (async () => {
-      const token = getStoredToken();
-      if (!token) {
-        if (active) setAuthLoading(false);
-        return;
-      }
       try {
         const me = await apiRequest<{
           user: AuthUser;
@@ -403,7 +396,7 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
         }
         await verifyCurrentRoute(window.location.pathname || '/', me.user);
       } catch {
-        setStoredToken(null);
+        clearLegacyStoredToken();
         if (active) setAuthUser(null);
       } finally {
         if (active) setAuthLoading(false);
@@ -486,24 +479,21 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ ok: boolean; error?: string }> => {
     try {
       storeAdminPreviewCompanyId(null);
+      clearLegacyStoredToken();
       const res = await apiRequest<{
-        token: string;
         user: AuthUser;
         company: CompanySettings | null;
         modules: PlatformModule[];
       }>('/api/auth/login', {
         method: 'POST',
         body: { email, password },
-        token: null,
         adminCompanyId: null,
       });
 
-      setStoredToken(res.token);
       setAuthUser(res.user);
       setAccessDeniedMessage(null);
 
       const boot = await apiRequest<BootstrapResponse>('/api/workspace/bootstrap', {
-        token: res.token,
         adminCompanyId: null,
       });
       applyBootstrapData(boot);
@@ -529,7 +519,7 @@ export function GestorProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignora erro de rede ao sair
     }
-    setStoredToken(null);
+    clearLegacyStoredToken();
     storeAdminPreviewCompanyId(null);
     setAdminPreviewCompanyIdState('');
     setAdminCompanies([]);

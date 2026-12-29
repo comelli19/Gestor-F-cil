@@ -1,20 +1,53 @@
 import { ArrowLeft, ShieldAlert } from 'lucide-react';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { GestorProvider, useGestor } from './context/GestorContext';
-import { AdminModulesPage } from './pages/AdminModulesPage';
-import { ClientesPage } from './pages/ClientesPage';
-import { ComprasPage } from './pages/ComprasPage';
-import { ConfiguracoesPage } from './pages/ConfiguracoesPage';
-import { CustomModulePage } from './pages/CustomModulePage';
-import { DashboardPage } from './pages/DashboardPage';
-import { EstoquePage } from './pages/EstoquePage';
-import { FinanceiroPage } from './pages/FinanceiroPage';
 import { LoginPage } from './pages/LoginPage';
-import { OrcamentosPage } from './pages/OrcamentosPage';
-import { OrdensServicoPage } from './pages/OrdensServicoPage';
-import { ProdutosServicosPage } from './pages/ProdutosServicosPage';
-import { VendasPage } from './pages/VendasPage';
+
+const AdminModulesPage = lazy(() =>
+  import('./pages/AdminModulesPage').then((m) => ({ default: m.AdminModulesPage }))
+);
+const ClientesPage = lazy(() =>
+  import('./pages/ClientesPage').then((m) => ({ default: m.ClientesPage }))
+);
+const ComprasPage = lazy(() =>
+  import('./pages/ComprasPage').then((m) => ({ default: m.ComprasPage }))
+);
+const ConfiguracoesPage = lazy(() =>
+  import('./pages/ConfiguracoesPage').then((m) => ({ default: m.ConfiguracoesPage }))
+);
+const CustomModulePage = lazy(() =>
+  import('./pages/CustomModulePage').then((m) => ({ default: m.CustomModulePage }))
+);
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const EstoquePage = lazy(() =>
+  import('./pages/EstoquePage').then((m) => ({ default: m.EstoquePage }))
+);
+const FinanceiroPage = lazy(() =>
+  import('./pages/FinanceiroPage').then((m) => ({ default: m.FinanceiroPage }))
+);
+const OrcamentosPage = lazy(() =>
+  import('./pages/OrcamentosPage').then((m) => ({ default: m.OrcamentosPage }))
+);
+const OrdensServicoPage = lazy(() =>
+  import('./pages/OrdensServicoPage').then((m) => ({ default: m.OrdensServicoPage }))
+);
+const ProdutosServicosPage = lazy(() =>
+  import('./pages/ProdutosServicosPage').then((m) => ({ default: m.ProdutosServicosPage }))
+);
+const VendasPage = lazy(() =>
+  import('./pages/VendasPage').then((m) => ({ default: m.VendasPage }))
+);
+
+function PageLoadingFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center text-sm text-slate-500 dark:text-slate-400">
+      Carregando módulo...
+    </div>
+  );
+}
 
 function AccessDeniedScreen({
   message,
@@ -107,11 +140,13 @@ function GestorRouter() {
   if (authUser.is_platform_admin) {
     return (
       <AppShell adminTab={adminTab} onAdminTabChange={setAdminTab}>
-        {currentPath.startsWith('/admin') || !currentModule ? (
-          <AdminModulesPage activeTab={adminTab} onTabChange={setAdminTab} />
-        ) : (
-          renderModulePage(currentModule)
-        )}
+        <Suspense fallback={<PageLoadingFallback />}>
+          {currentPath.startsWith('/admin') || !currentModule ? (
+            <AdminModulesPage activeTab={adminTab} onTabChange={setAdminTab} />
+          ) : (
+            renderModulePage(currentModule)
+          )}
+        </Suspense>
       </AppShell>
     );
   }
@@ -134,7 +169,11 @@ function GestorRouter() {
     );
   }
 
-  return <AppShell>{renderModulePage(currentModule)}</AppShell>;
+  return (
+    <AppShell>
+      <Suspense fallback={<PageLoadingFallback />}>{renderModulePage(currentModule)}</Suspense>
+    </AppShell>
+  );
 }
 
 export default function App() {

@@ -166,10 +166,7 @@ export function validateEmail(email: string): boolean {
 }
 
 export function generateShareToken(): string {
-  const chars = 'abcdef0123456789';
-  let token = '';
-  for (let i = 0; i < 32; i++) {
-    token += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return token;
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
