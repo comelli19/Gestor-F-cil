@@ -12,7 +12,7 @@ import {
   Sun,
   X,
 } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useGestor } from '../context/GestorContext';
 import { getModuleIcon } from '../lib/moduleIcons';
 
@@ -74,6 +74,11 @@ export function AppShell({
     const found = authorizedModules.find((m) => m.route === currentPath);
     return found?.name ?? 'Gestor Fácil';
   }, [isAdminConfigRoute, adminTab, authorizedModules, currentPath]);
+
+  useEffect(() => {
+    document.title =
+      currentTitle === 'Gestor Fácil' ? 'Gestor Fácil' : `${currentTitle} | Gestor Fácil`;
+  }, [currentTitle]);
 
   const handleSelectRoute = (route: string) => {
     navigateToPath(route);
@@ -238,7 +243,7 @@ export function AppShell({
                         <span className="truncate">{mod.name}</span>
                       </span>
                       {isDisabledForPreviewCompany && (
-                        <span className="shrink-0 text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                        <span className="shrink-0 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                           {!mod.is_active ? 'Inativo' : 'Oculto'}
                         </span>
                       )}
@@ -277,6 +282,12 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <a
+        href="#main-content"
+        className="visually-hidden fixed top-3 left-3 z-[60] rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-lg"
+      >
+        Ir para o conteúdo principal
+      </a>
       {/* Sidebar Desktop */}
       <aside className="hidden w-64 shrink-0 border-r border-slate-200 lg:block dark:border-slate-800">
         <div className="sticky top-0 h-screen overflow-y-auto">{sidebarContent}</div>
@@ -340,7 +351,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 focus:outline-none sm:p-6 lg:p-8">
           <div className="mx-auto max-w-7xl">
             {isPlatformAdmin && !isAdminConfigRoute && (
               <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 text-sm dark:border-teal-900/60 dark:bg-teal-950/30">

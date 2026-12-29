@@ -356,7 +356,7 @@ export function AdminModulesPage({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
           <button
             type="button"
             onClick={() => onTabChange('empresas')}
@@ -494,7 +494,7 @@ export function AdminModulesPage({
                             <Icon className="h-4 w-4" />
                           </div>
                           <div>
-                            <div className="flex flex-wrap items-center gap-2">
+                            <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-nowrap">
                               <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                                 {mod.name}
                               </p>
@@ -518,7 +518,7 @@ export function AdminModulesPage({
                             className={`text-xs font-medium ${
                               enabled && mod.is_active
                                 ? 'text-emerald-700 dark:text-emerald-400'
-                                : 'text-slate-400 dark:text-slate-500'
+                                : 'text-slate-500 dark:text-slate-400'
                             }`}
                           >
                             {!mod.is_active ? 'Bloqueado global' : enabled ? 'Habilitado' : 'Oculto'}
@@ -581,14 +581,17 @@ export function AdminModulesPage({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
+              <caption className="visually-hidden">
+                Catálogo global de módulos da plataforma e ordem de exibição no menu lateral
+              </caption>
+              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-4 py-3 font-medium">Ordem</th>
-                  <th className="px-4 py-3 font-medium">Módulo</th>
-                  <th className="px-4 py-3 font-medium">Seção / Rota</th>
-                  <th className="px-4 py-3 font-medium">Empresas</th>
-                  <th className="px-4 py-3 font-medium">Status global</th>
-                  <th className="px-4 py-3 text-right font-medium">Ações</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Ordem</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Módulo</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Seção / Rota</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Empresas</th>
+                  <th scope="col" className="px-3 py-3 font-medium">Status</th>
+                  <th scope="col" className="px-3 py-3 text-right font-medium">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -597,7 +600,7 @@ export function AdminModulesPage({
                   const compCount = countCompaniesUsingModule(mod.id);
                   return (
                     <tr key={mod.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                      <td className="px-4 py-3">
+                      <td className="px-3 py-3">
                         <div className="flex items-center gap-1">
                           <span className="w-6 font-mono-tabular text-xs font-semibold text-slate-600 dark:text-slate-300">
                             #{mod.display_order}
@@ -631,7 +634,7 @@ export function AdminModulesPage({
                             <p className="font-semibold text-slate-900 dark:text-slate-100">
                               {mod.name}
                             </p>
-                            <p className="max-w-xs truncate text-xs text-slate-500 dark:text-slate-400">
+                            <p className="max-w-[210px] truncate text-xs text-slate-500 dark:text-slate-400">
                               {mod.description}
                             </p>
                           </div>
@@ -675,7 +678,7 @@ export function AdminModulesPage({
                               : 'Desativado global'}
                         </button>
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-3 py-3 text-right">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -967,11 +970,13 @@ export function AdminModulesPage({
         <form onSubmit={handleCreateCompany} className="space-y-4">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Nome da empresa *
               </label>
               <input
+                id="new-company-name"
                 type="text"
+                autoComplete="organization"
                 required
                 value={compForm.name}
                 onChange={(e) => setCompForm({ ...compForm, name: e.target.value })}
@@ -980,10 +985,11 @@ export function AdminModulesPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-doc" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 CNPJ / CPF
               </label>
               <input
+                id="new-company-doc"
                 type="text"
                 value={compForm.document}
                 onChange={(e) => setCompForm({ ...compForm, document: e.target.value })}
@@ -992,11 +998,13 @@ export function AdminModulesPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-user-name" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Responsável *
               </label>
               <input
+                id="new-company-user-name"
                 type="text"
+                autoComplete="name"
                 required
                 value={compForm.user_name}
                 onChange={(e) => setCompForm({ ...compForm, user_name: e.target.value })}
@@ -1005,15 +1013,16 @@ export function AdminModulesPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-plan" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Plano
               </label>
               <select
+                id="new-company-plan"
                 value={compForm.plan}
                 onChange={(e) =>
                   setCompForm({ ...compForm, plan: e.target.value as CompanySummary['plan'] })
                 }
-                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+                className="mt-1 block h-10 w-full rounded-lg border border-slate-300 bg-white px-3 py-0 text-sm leading-normal dark:border-slate-700 dark:bg-slate-950"
               >
                 <option value="Gratuito">Gratuito</option>
                 <option value="Profissional">Profissional</option>
@@ -1021,11 +1030,13 @@ export function AdminModulesPage({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-email" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 E-mail de acesso *
               </label>
               <input
+                id="new-company-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={compForm.user_email}
                 onChange={(e) => setCompForm({ ...compForm, user_email: e.target.value })}
@@ -1034,11 +1045,13 @@ export function AdminModulesPage({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label htmlFor="new-company-password" className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Senha inicial (mín. 10) *
               </label>
               <input
+                id="new-company-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 minLength={10}
                 value={compForm.password}
