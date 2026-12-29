@@ -1,10 +1,12 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Download,
   Eye,
   Pencil,
   Plus,
   Search,
+  ShieldAlert,
   UserCheck,
   UserX,
 } from 'lucide-react';
@@ -12,12 +14,14 @@ import React, { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
+import { apiRequest } from '../lib/api';
 import {
   formatCep,
   formatCurrency,
   formatDate,
   formatDocument,
   formatPhone,
+  maskDocument,
   onlyDigits,
   roundCents,
   validateCpfOrCnpj,
@@ -54,8 +58,51 @@ export function ClientesPage() {
     quotes,
     financialEntries,
     financialPayments,
+    refreshWorkspace,
     notify,
   } = useGestor();
+
+  const [lgpdBusy, setLgpdBusy] = useState(false);
+
+  const handleLgpdExport = async (customer: Customer) => {
+    setLgpdBusy(true);
+    try {
+      const data = await apiRequest<Record<string, unknown>>(
+        `/api/modules/clientes/${customer.id}/lgpd-export`
+      );
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lgpd-cliente-${customer.id}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify('Dados do titular exportados em JSON (LGPD Art. 18).');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao exportar dados LGPD.', 'error');
+    } finally {
+      setLgpdBusy(false);
+    }
+  };
+
+  const handleLgpdAnonymize = async (customer: Customer) => {
+    const confirmed = window.confirm(
+      `Deseja anonimizar definitivamente os dados pessoais de "${customer.name}"?\n\nNome, CPF/CNPJ, telefone, e-mail, endereço e observações serão apagados, mantendo apenas o histórico contábil/fiscal (LGPD Art. 16, I e Art. 18, VI). Essa ação não pode ser desfeita.`
+    );
+    if (!confirmed) return;
+
+    setLgpdBusy(true);
+    try {
+      await apiRequest(`/api/modules/clientes/${customer.id}/lgpd-anonymize`, { method: 'POST' });
+      await refreshWorkspace();
+      setDetailCustomer(null);
+      notify('Dados pessoais anonimizados conforme LGPD.', 'info');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao anonimizar dados LGPD.', 'error');
+    } finally {
+      setLgpdBusy(false);
+    }
+  };
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'todos' | RecordStatus>('todos');
@@ -283,7 +330,7 @@ export function ClientesPage() {
                       </p>
                     </td>
                     <td className="px-5 py-3.5 font-mono-tabular text-xs text-slate-700 dark:text-slate-300">
-                      {customer.document ? formatDocument(customer.document) : 'Não informado'}
+                      {customer.document ? maskDocument(customer.document) : 'Não informado'}
                     </td>
                     <td className="px-5 py-3.5 font-mono-tabular text-xs text-slate-700 dark:text-slate-300">
                       <div>{customer.phone ? formatPhone(customer.phone) : '—'}</div>
@@ -775,6 +822,37 @@ export function ClientesPage() {
                   </div>
                 )
               )}
+            </div>
+            {/* Ações de privacidade LGPD (Art. 18) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50">
+              <div>
+                <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Direitos do titular (LGPD — Art. 18)
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Acesso, portabilidade e anonimização segura preservando histórico fiscal.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={lgpdBusy}
+                  onClick={() => handleLgpdExport(detailCustomer)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Exportar dados (JSON)</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={lgpdBusy}
+                  onClick={() => handleLgpdAnonymize(detailCustomer)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-rose-300 bg-rose-50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+                >
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span>Anonimizar (LGPD)</span>
+                </button>
+              </div>
             </div>
           </div>
         )}

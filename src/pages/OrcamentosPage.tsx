@@ -13,7 +13,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
-import { formatCurrency, formatDate, roundCents } from '../lib/formatters';
+import { formatCurrency, formatDate, roundCents, todayIso } from '../lib/formatters';
 import { Quote, QuoteItem, QuoteStatus } from '../types/gestor';
 
 export function OrcamentosPage() {
@@ -43,7 +43,7 @@ export function OrcamentosPage() {
   const [itemQty, setItemQty] = useState(1);
   const [items, setItems] = useState<Omit<QuoteItem, 'id'>[]>([]);
   const [discount, setDiscount] = useState(0);
-  const [validUntil, setValidUntil] = useState('2026-11-30');
+  const [validUntil, setValidUntil] = useState(() => todayIso(15));
   const [paymentTerms, setPaymentTerms] = useState('Pix à vista ou 3x sem juros');
   const [notes, setNotes] = useState('');
   const [initialStatus, setInitialStatus] = useState<QuoteStatus>('aguardando_aprovacao');
@@ -91,7 +91,7 @@ export function OrcamentosPage() {
         : []
     );
     setDiscount(0);
-    setValidUntil('2026-11-30');
+    setValidUntil(todayIso(15));
     setPaymentTerms('Pix à vista ou 3x no cartão');
     setNotes('');
     setInitialStatus('aguardando_aprovacao');

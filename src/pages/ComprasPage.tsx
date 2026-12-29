@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
-import { formatCurrency, formatDate, formatDocument } from '../lib/formatters';
+import { formatCurrency, formatDate, formatDocument, todayIso } from '../lib/formatters';
 
 export function ComprasPage() {
   const { purchaseOrders, createPurchaseOrder, updatePurchaseOrderStatus } = useGestor();
@@ -12,7 +12,7 @@ export function ComprasPage() {
   const [supplierDocument, setSupplierDocument] = useState('');
   const [itemsSummary, setItemsSummary] = useState('');
   const [total, setTotal] = useState('0');
-  const [expectedDate, setExpectedDate] = useState('2026-11-25');
+  const [expectedDate, setExpectedDate] = useState(() => todayIso(7));
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

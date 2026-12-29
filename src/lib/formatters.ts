@@ -165,6 +165,35 @@ export function validateEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
+export function todayIso(offsetDays = 0): string {
+  const date = new Date();
+  if (offsetDays !== 0) {
+    date.setDate(date.getDate() + offsetDays);
+  }
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const year = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const month = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const day = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${year}-${month}-${day}`;
+}
+
+export function maskDocument(value: string): string {
+  const digits = onlyDigits(value);
+  if (!digits) return 'Não informado';
+  if (digits.length === 11) {
+    return `***.${digits.slice(3, 6)}.${digits.slice(6, 9)}-**`;
+  }
+  if (digits.length === 14) {
+    return `**.${digits.slice(2, 5)}.${digits.slice(5, 8)}/${digits.slice(8, 12)}-**`;
+  }
+  return 'Documento informado';
+}
+
 export function generateShareToken(): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);

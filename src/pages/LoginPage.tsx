@@ -10,6 +10,7 @@ import {
   Sun,
 } from 'lucide-react';
 import React, { useState } from 'react';
+import { PrivacyNoticeModal } from '../components/PrivacyNoticeModal';
 import { useGestor } from '../context/GestorContext';
 import { validateEmail } from '../lib/formatters';
 
@@ -30,6 +31,7 @@ export function LoginPage() {
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoveryTouched, setRecoveryTouched] = useState(false);
   const [recoverySent, setRecoverySent] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const emailValid = validateEmail(email);
   const passwordValid = password.length > 0;
@@ -225,6 +227,18 @@ export function LoginPage() {
                   >
                     {submitting ? 'Autenticando...' : 'Entrar no sistema'}
                   </button>
+
+                  <p className="text-center text-xs text-slate-500 dark:text-slate-400">
+                    Ao acessar, você concorda com a nossa{' '}
+                    <button
+                      type="button"
+                      onClick={() => setPrivacyOpen(true)}
+                      className="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                    >
+                      Política de Privacidade e LGPD
+                    </button>
+                    .
+                  </p>
                 </form>
               </div>
             ) : (
@@ -309,6 +323,7 @@ export function LoginPage() {
           </div>
         </div>
       </main>
+      <PrivacyNoticeModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 }

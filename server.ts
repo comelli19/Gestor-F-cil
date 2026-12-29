@@ -729,6 +729,100 @@ app.patch(
   }
 );
 
+// LGPD (Art. 18, II e V): Exportação de dados pessoais do titular (acesso e portabilidade)
+app.get(
+  '/api/modules/clientes/:id/lgpd-export',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('clientes'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const id = String(req.params.id);
+    const state = await getCompanyState(companyId);
+    const customer = state.customers.find((c) => c.id === id);
+    if (!customer) {
+      res.status(404).json({ error: 'Cliente não encontrado.' });
+      return;
+    }
+
+    const exportPayload = {
+      generated_at: nowIso(),
+      legal_basis: 'LGPD (Lei nº 13.709/2018) — Art. 18, incisos II e V',
+      customer,
+      sales: state.sales.filter((s) => s.customer_id === id),
+      quotes: state.quotes.filter((q) => q.customer_id === id),
+      serviceOrders: state.serviceOrders.filter((o) => o.customer_id === id),
+      financialEntries: state.financialEntries.filter((f) => f.customer_id === id),
+    };
+
+    await recordAuditLog({
+      actor_user_id: req.auth!.id,
+      actor_email: req.auth!.email,
+      action: 'LGPD_EXPORT_CUSTOMER',
+      target_type: 'customer',
+      target_id: id,
+      company_id: companyId,
+      summary: `Exportou os dados pessoais do cliente ${id} (solicitação LGPD).`,
+    });
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(exportPayload);
+  }
+);
+
+// LGPD (Art. 16, I e Art. 18, VI): Anonimização de dados pessoais preservando histórico fiscal/contábil
+app.post(
+  '/api/modules/clientes/:id/lgpd-anonymize',
+  requireAuth,
+  requireClientCompany,
+  requireModuleEnabled('clientes'),
+  async (req: AuthenticatedRequest, res) => {
+    const companyId = req.effectiveCompanyId!;
+    const id = String(req.params.id);
+    const state = await getCompanyState(companyId);
+    const customer = state.customers.find((c) => c.id === id);
+    if (!customer) {
+      res.status(404).json({ error: 'Cliente não encontrado.' });
+      return;
+    }
+
+    const shortCode = id.slice(-6).toUpperCase();
+    state.customers = state.customers.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            name: `Cliente Anonimizado #${shortCode}`,
+            document: '',
+            phone: '',
+            whatsapp: '',
+            email: '',
+            cep: '',
+            address: '',
+            city: '',
+            state: '',
+            notes: 'Dados pessoais anonimizados conforme solicitação LGPD (Art. 18, VI).',
+            status: 'inativo',
+          }
+        : c
+    );
+
+    await saveCompanyState(companyId, state);
+
+    // Importante: não gravar dados pessoais antigos em old_data na auditoria.
+    await recordAuditLog({
+      actor_user_id: req.auth!.id,
+      actor_email: req.auth!.email,
+      action: 'LGPD_ANONYMIZE_CUSTOMER',
+      target_type: 'customer',
+      target_id: id,
+      company_id: companyId,
+      summary: `Anonimizou os dados pessoais do cliente ${id} (LGPD Art. 18, VI), preservando registros fiscais/financeiros.`,
+    });
+
+    res.json({ ok: true, customers: state.customers });
+  }
+);
+
 // M03: Produtos e Serviços
 app.post(
   '/api/modules/produtos/products/save',

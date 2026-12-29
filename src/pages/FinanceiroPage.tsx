@@ -10,7 +10,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
-import { formatCurrency, formatDate, roundCents } from '../lib/formatters';
+import { formatCurrency, formatDate, roundCents, todayIso } from '../lib/formatters';
 import { FinancialEntry, FinancialEntryType } from '../types/gestor';
 
 export function FinanceiroPage() {
@@ -27,21 +27,21 @@ export function FinanceiroPage() {
   // Modal de baixa / pagamento parcial
   const [payEntry, setPayEntry] = useState<FinancialEntry | null>(null);
   const [payAmount, setPayAmount] = useState(0);
-  const [payDate, setPayDate] = useState('2026-11-17');
+  const [payDate, setPayDate] = useState(() => todayIso());
   const [payMethodId, setPayMethodId] = useState('pm-pix');
   const [externalRef, setExternalRef] = useState('');
   const [payError, setPayError] = useState('');
 
   // Modal de novo lançamento
   const [newOpen, setNewOpen] = useState(false);
-  const [newForm, setNewForm] = useState({
+  const [newForm, setNewForm] = useState(() => ({
     entry_type: 'receber' as FinancialEntryType,
     description: '',
     category: 'Vendas de Produtos',
     amount: 0,
-    due_date: '2026-11-25',
+    due_date: todayIso(7),
     payment_method_id: 'pm-pix',
-  });
+  }));
 
   const totals = useMemo(() => {
     const receberPendente = roundCents(
@@ -86,7 +86,7 @@ export function FinanceiroPage() {
     const remaining = roundCents(entry.amount - entry.paid_amount);
     setPayEntry(entry);
     setPayAmount(remaining);
-    setPayDate('2026-11-17');
+    setPayDate(todayIso());
     setPayMethodId(entry.payment_method_id || 'pm-pix');
     setExternalRef('');
     setPayError('');
@@ -205,7 +205,7 @@ export function FinanceiroPage() {
               description: '',
               category: tab === 'pagar' ? 'Despesas Fixas' : 'Outras Receitas',
               amount: 0,
-              due_date: '2026-11-25',
+              due_date: todayIso(7),
               payment_method_id: 'pm-pix',
             });
             setNewOpen(true);

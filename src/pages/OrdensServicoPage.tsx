@@ -3,7 +3,7 @@ import React, { useMemo, useState } from 'react';
 import { Modal } from '../components/Modal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
-import { formatCurrency, formatDate, roundCents } from '../lib/formatters';
+import { formatCurrency, formatDate, roundCents, todayIso } from '../lib/formatters';
 import { ServiceOrder, ServiceOrderItem, ServiceOrderStatus } from '../types/gestor';
 
 export function OrdensServicoPage() {
@@ -11,6 +11,7 @@ export function OrdensServicoPage() {
     serviceOrders,
     customers,
     products,
+    userName,
     createServiceOrder,
     updateServiceOrderStatus,
   } = useGestor();
@@ -26,8 +27,8 @@ export function OrdensServicoPage() {
   const [equipment, setEquipment] = useState('');
   const [problemDescription, setProblemDescription] = useState('');
   const [diagnosis, setDiagnosis] = useState('');
-  const [technician, setTechnician] = useState('Carlos Eduardo (Técnico)');
-  const [expectedAt, setExpectedAt] = useState('2026-11-22');
+  const [technician, setTechnician] = useState(() => userName || '');
+  const [expectedAt, setExpectedAt] = useState(() => todayIso(7));
   const [laborCost, setLaborCost] = useState(140);
   const [selectedProdId, setSelectedProdId] = useState(products[0]?.id || '');
   const [prodQty, setProdQty] = useState(1);
@@ -62,8 +63,8 @@ export function OrdensServicoPage() {
     setEquipment('');
     setProblemDescription('');
     setDiagnosis('');
-    setTechnician('Carlos Eduardo (Técnico)');
-    setExpectedAt('2026-11-22');
+    setTechnician(userName || '');
+    setExpectedAt(todayIso(7));
     setLaborCost(140);
     setItems([]);
     setNotes('');

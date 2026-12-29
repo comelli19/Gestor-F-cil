@@ -48,7 +48,7 @@ export function ProdutosServicosPage() {
     toggleProductStatus,
     saveService,
     toggleServiceStatus,
-    companySettings,
+    canAccessModule,
   } = useGestor();
 
   const [activeTab, setActiveTab] = useState<'produtos' | 'servicos'>('produtos');
@@ -65,7 +65,7 @@ export function ProdutosServicosPage() {
   const [editingServ, setEditingServ] = useState<Service | null>(null);
   const [servForm, setServForm] = useState(EMPTY_SERVICE);
 
-  const hasServicesSegment = companySettings.segment_features.includes('servicos');
+  const hasServicesSegment = canAccessModule('ordens_servico') || canAccessModule('orcamentos');
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();

@@ -1,5 +1,6 @@
-import { AlertCircle, Building2, CheckCircle2, CreditCard, Plus } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, CreditCard, Plus, ShieldCheck } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { PrivacyNoticeModal } from '../components/PrivacyNoticeModal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
 import {
@@ -46,6 +47,7 @@ export function ConfiguracoesPage() {
 
   const [newPmName, setNewPmName] = useState('');
   const [newPmType, setNewPmType] = useState<PaymentMethod['type']>('pix');
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const handleSaveCompany = (e: React.FormEvent) => {
     e.preventDefault();
@@ -297,7 +299,30 @@ export function ConfiguracoesPage() {
             </button>
           </form>
         </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3 dark:border-slate-800">
+            <ShieldCheck className="h-5 w-5 text-teal-700 dark:text-teal-400" />
+            <h3 className="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+              Privacidade e LGPD
+            </h3>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+            Consulte como o Gestor Fácil protege dados pessoais, aplica mascaramento de documentos e
+            permite exportar ou anonimizar dados de titulares (Lei nº 13.709/2018).
+          </p>
+          <button
+            type="button"
+            onClick={() => setPrivacyOpen(true)}
+            className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg border border-teal-600 px-3 text-xs font-semibold text-teal-700 hover:bg-teal-50 dark:border-teal-500 dark:text-teal-400 dark:hover:bg-teal-950/50"
+          >
+            <ShieldCheck className="h-3.5 w-3.5" />
+            <span>Ver Política de Privacidade e LGPD</span>
+          </button>
+        </div>
       </div>
+
+      <PrivacyNoticeModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>
   );
 }
