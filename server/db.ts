@@ -399,6 +399,7 @@ export async function getCompanySettingsById(companyId: string): Promise<Company
     id: string; name: string; legal_name: string; document: string; email: string;
     phone: string; address: string; city: string; state: string;
     plan: 'Gratuito' | 'Profissional' | 'Empresarial'; allow_negative_stock: number;
+    status: 'ativo' | 'inativo';
   }>(companyId);
   if (!row) return null;
 
@@ -425,6 +426,7 @@ export async function getCompanySettingsById(companyId: string): Promise<Company
     segment_features: segments,
     enabled_modules: slugs,
     plan: row.plan,
+    status: row.status,
   };
 }
 
@@ -600,16 +602,23 @@ export async function getAdminOverview(): Promise<{
 
 export async function findUserBySessionToken(token: string): Promise<AuthUser | null> {
   const row = await db.prepare(`
-    SELECT u.id, u.company_id, u.name, u.email, u.is_platform_admin, u.status, s.expires_at
+    SELECT u.id, u.company_id, u.name, u.email, u.is_platform_admin, u.status, s.expires_at,
+           c.status AS company_status
     FROM sessions s
     INNER JOIN users u ON u.id = s.user_id
+    LEFT JOIN companies c ON c.id = u.company_id
     WHERE s.token = ? AND u.status = 'ativo'
   `).get<{
     id: string; company_id: string | null; name: string; email: string;
     is_platform_admin: number; status: 'ativo' | 'inativo'; expires_at: string;
+    company_status: 'ativo' | 'inativo' | null;
   }>(hashSessionToken(token));
 
   if (!row) return null;
+  if (Number(row.is_platform_admin) !== 1 && row.company_status !== 'ativo') {
+    await db.prepare('DELETE FROM sessions WHERE token = ?').run(hashSessionToken(token));
+    return null;
+  }
   if (new Date(row.expires_at).getTime() < Date.now()) {
     await db.prepare('DELETE FROM sessions WHERE token = ?').run(hashSessionToken(token));
     return null;

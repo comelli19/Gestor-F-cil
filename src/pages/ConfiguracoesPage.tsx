@@ -1,8 +1,20 @@
-import { AlertCircle, Building2, CheckCircle2, CreditCard, Plus, ShieldCheck } from 'lucide-react';
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  Plus,
+  Power,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { Modal } from '../components/Modal';
 import { PrivacyNoticeModal } from '../components/PrivacyNoticeModal';
 import { StatusBadge } from '../components/StatusBadge';
 import { useGestor } from '../context/GestorContext';
+import { apiRequest, setAdminPreviewCompanyId } from '../lib/api';
 import {
   formatDocument,
   formatPhone,
@@ -13,12 +25,70 @@ import { PaymentMethod } from '../types/gestor';
 
 export function ConfiguracoesPage() {
   const {
+    authUser,
     companySettings,
     updateCompanySettings,
     paymentMethods,
     togglePaymentMethod,
     addPaymentMethod,
+    refreshWorkspace,
+    navigateToPath,
+    notify,
   } = useGestor();
+
+  const isPlatformAdmin = Boolean(authUser?.is_platform_admin);
+  const companyStatus = companySettings.status ?? 'ativo';
+  const [adminActionBusy, setAdminActionBusy] = useState(false);
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
+
+  const handleToggleCompanyStatus = async () => {
+    if (!companySettings.id) return;
+    const nextStatus = companyStatus === 'ativo' ? 'inativo' : 'ativo';
+    setAdminActionBusy(true);
+    try {
+      await apiRequest(`/api/admin/companies/${companySettings.id}/status`, {
+        method: 'PATCH',
+        body: { status: nextStatus },
+      });
+      setStatusModalOpen(false);
+      await refreshWorkspace();
+      notify(
+        nextStatus === 'inativo'
+          ? `Empresa "${companySettings.name}" desativada. Sessões de clientes encerradas.`
+          : `Empresa "${companySettings.name}" reativada com sucesso.`,
+        'info'
+      );
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao alterar status da empresa.', 'error');
+    } finally {
+      setAdminActionBusy(false);
+    }
+  };
+
+  const handleDeleteCompany = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companySettings.id) return;
+    setAdminActionBusy(true);
+    try {
+      await apiRequest(`/api/admin/companies/${companySettings.id}`, {
+        method: 'DELETE',
+        body: { confirmName: deleteConfirmName.trim() },
+      });
+      const deletedName = companySettings.name;
+      setDeleteModalOpen(false);
+      setDeleteConfirmName('');
+      setAdminPreviewCompanyId(null);
+      await refreshWorkspace();
+      navigateToPath('/admin/modulos');
+      notify(`Empresa "${deletedName}" excluída permanentemente.`, 'info');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Erro ao excluir empresa.', 'error');
+    } finally {
+      setAdminActionBusy(false);
+    }
+  };
 
   const [form, setForm] = useState({
     name: companySettings.name,
@@ -320,7 +390,131 @@ export function ConfiguracoesPage() {
             <span>Ver Política de Privacidade e LGPD</span>
           </button>
         </div>
+
+        {/* Exclusivo do Administrador Principal da Plataforma */}
+        {isPlatformAdmin && companySettings.id && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50/40 p-6 dark:border-rose-900/60 dark:bg-rose-950/20">
+            <div className="flex items-center justify-between gap-2 border-b border-rose-200/70 pb-3 dark:border-rose-900/50">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-5 w-5 text-rose-700 dark:text-rose-400" />
+                <h3 className="font-display text-base font-semibold text-rose-900 dark:text-rose-200">
+                  Administração da empresa
+                </h3>
+              </div>
+              <StatusBadge status={companyStatus} />
+            </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-rose-800/90 dark:text-rose-300">
+              Área visível <strong>somente para o administrador principal</strong>. Desativar encerra
+              imediatamente o acesso dos usuários desta empresa. Excluir apaga definitivamente a
+              empresa, usuários e todos os dados vinculados.
+            </p>
+
+            <div className="mt-4 flex flex-wrap gap-2.5">
+              <button
+                type="button"
+                disabled={adminActionBusy}
+                onClick={() => setStatusModalOpen(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-3 text-xs font-semibold text-amber-800 hover:bg-amber-50 disabled:opacity-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300 dark:hover:bg-amber-950/40"
+              >
+                <Power className="h-3.5 w-3.5" />
+                <span>{companyStatus === 'ativo' ? 'Desativar empresa' : 'Reativar empresa'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={adminActionBusy}
+                onClick={() => {
+                  setDeleteConfirmName('');
+                  setDeleteModalOpen(true);
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-rose-700 px-3 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50 dark:bg-rose-600 dark:hover:bg-rose-500"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Excluir empresa</span>
+              </button>
+            </div>
+          </div>
+        )}
       </div>
+
+      {/* Modal confirmar desativação/reativação */}
+      <Modal
+        open={statusModalOpen}
+        onClose={() => setStatusModalOpen(false)}
+        title={companyStatus === 'ativo' ? 'Desativar empresa?' : 'Reativar empresa?'}
+        subtitle={companySettings.name}
+        maxWidthClass="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setStatusModalOpen(false)}
+              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={adminActionBusy}
+              onClick={handleToggleCompanyStatus}
+              className="h-9 rounded-lg bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+            >
+              {companyStatus === 'ativo' ? 'Confirmar desativação' : 'Confirmar reativação'}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          {companyStatus === 'ativo'
+            ? 'Os usuários desta empresa serão desconectados imediatamente e não conseguirão entrar até que ela seja reativada. Os dados serão mantidos.'
+            : 'Os usuários desta empresa poderão voltar a fazer login normalmente nos módulos habilitados.'}
+        </p>
+      </Modal>
+
+      {/* Modal confirmar exclusão definitiva */}
+      <Modal
+        open={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        title="Excluir empresa permanentemente"
+        subtitle="Esta ação é irreversível e remove todos os dados da empresa."
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleDeleteCompany} className="space-y-4">
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            Para confirmar a exclusão de <strong>{companySettings.name}</strong> (incluindo
+            usuários, clientes, produtos, vendas, estoque e financeiro), digite o nome exato da
+            empresa abaixo:
+          </p>
+          <input
+            type="text"
+            required
+            value={deleteConfirmName}
+            onChange={(e) => setDeleteConfirmName(e.target.value)}
+            placeholder={companySettings.name}
+            className="h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-950"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDeleteModalOpen(false)}
+              className="h-9 rounded-lg border border-slate-200 px-4 text-xs font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={
+                adminActionBusy ||
+                deleteConfirmName.trim().toLowerCase() !== companySettings.name.trim().toLowerCase()
+              }
+              className="h-9 rounded-lg bg-rose-700 px-4 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-50"
+            >
+              Excluir definitivamente
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       <PrivacyNoticeModal open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
     </div>

@@ -334,4 +334,5 @@ export interface CompanySettings {
   segment_features: SegmentFeature[];
   enabled_modules: ModuleId[];
   plan: 'Gratuito' | 'Profissional' | 'Empresarial';
+  status?: RecordStatus;
 }

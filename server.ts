@@ -457,6 +457,16 @@ app.post('/api/auth/login', async (req, res) => {
     return;
   }
 
+  if (userRow.is_platform_admin !== 1 && userRow.company_id) {
+    const companyRow = await db
+      .prepare('SELECT status FROM companies WHERE id = ?')
+      .get<{ status: 'ativo' | 'inativo' }>(userRow.company_id);
+    if (!companyRow || companyRow.status !== 'ativo') {
+      res.status(403).json({ error: 'Empresa desativada. Contate o administrador da plataforma.' });
+      return;
+    }
+  }
+
   clearFailedLogin(attemptKey);
   await purgeExpiredSessions();
 
@@ -2279,6 +2289,99 @@ app.post('/api/admin/modules', requireAuth, requirePlatformAdmin, async (req: Au
   res.status(201).json({ ok: true, overview: await getAdminOverview() });
 });
 
+app.patch(
+  '/api/admin/companies/:companyId/status',
+  requireAuth,
+  requirePlatformAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    const actor = req.auth!;
+    const companyId = String(req.params.companyId);
+    const nextStatus = req.body?.status === 'inativo' ? 'inativo' : 'ativo';
+
+    const company = await db
+      .prepare('SELECT id, name, status FROM companies WHERE id = ?')
+      .get<{ id: string; name: string; status: 'ativo' | 'inativo' }>(companyId);
+
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
+
+    const ts = nowIso();
+    await withTransaction(async (client) => {
+      await client.query('UPDATE companies SET status = $2 WHERE id = $1', [companyId, nextStatus]);
+      if (nextStatus === 'inativo') {
+        await client.query('DELETE FROM sessions WHERE company_id = $1', [companyId]);
+      }
+      await client.query(
+        `INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
+         VALUES ($1, $2, $3, $4, 'company', $5, $5, $6, $7, $8, $9)`,
+        [
+          `aud-${crypto.randomUUID().slice(0, 12)}`,
+          actor.id,
+          actor.email,
+          nextStatus === 'inativo' ? 'DEACTIVATE_COMPANY' : 'REACTIVATE_COMPANY',
+          companyId,
+          `${nextStatus === 'inativo' ? 'Desativou' : 'Reativou'} a empresa "${company.name}".`,
+          JSON.stringify({ status: company.status }),
+          JSON.stringify({ status: nextStatus }),
+          ts,
+        ]
+      );
+    });
+
+    res.json({ ok: true, status: nextStatus, overview: await getAdminOverview() });
+  }
+);
+
+app.delete(
+  '/api/admin/companies/:companyId',
+  requireAuth,
+  requirePlatformAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    const actor = req.auth!;
+    const companyId = String(req.params.companyId);
+    const confirmName = String(req.body?.confirmName ?? '').trim();
+
+    const company = await db
+      .prepare('SELECT id, name, plan FROM companies WHERE id = ?')
+      .get<{ id: string; name: string; plan: string }>(companyId);
+
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
+
+    if (confirmName.toLowerCase() !== company.name.trim().toLowerCase()) {
+      res.status(400).json({
+        error: 'Confirmação inválida: digite exatamente o nome da empresa para excluir.',
+      });
+      return;
+    }
+
+    const ts = nowIso();
+    await withTransaction(async (client) => {
+      await client.query('DELETE FROM sessions WHERE company_id = $1', [companyId]);
+      await client.query('DELETE FROM companies WHERE id = $1', [companyId]);
+      await client.query(
+        `INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
+         VALUES ($1, $2, $3, 'DELETE_COMPANY', 'company', $4, NULL, $5, $6, NULL, $7)`,
+        [
+          `aud-${crypto.randomUUID().slice(0, 12)}`,
+          actor.id,
+          actor.email,
+          companyId,
+          `Excluiu permanentemente a empresa "${company.name}" (${companyId}).`,
+          JSON.stringify({ id: company.id, name: company.name, plan: company.plan }),
+          ts,
+        ]
+      );
+    });
+
+    res.json({ ok: true, overview: await getAdminOverview() });
+  }
+);
+
 app.patch('/api/admin/modules/:id', requireAuth, requirePlatformAdmin, async (req: AuthenticatedRequest, res) => {
   const actor = req.auth!;
   const id = String(req.params.id);
@@ -2630,6 +2733,99 @@ app.post('/api/admin/companies', requireAuth, requirePlatformAdmin, async (req: 
 
   res.status(201).json({ ok: true, overview: await getAdminOverview() });
 });
+
+app.patch(
+  '/api/admin/companies/:companyId/status',
+  requireAuth,
+  requirePlatformAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    const actor = req.auth!;
+    const companyId = String(req.params.companyId);
+    const nextStatus = req.body?.status === 'inativo' ? 'inativo' : 'ativo';
+
+    const company = await db
+      .prepare('SELECT id, name, status FROM companies WHERE id = ?')
+      .get<{ id: string; name: string; status: 'ativo' | 'inativo' }>(companyId);
+
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
+
+    const ts = nowIso();
+    await withTransaction(async (client) => {
+      await client.query('UPDATE companies SET status = $2 WHERE id = $1', [companyId, nextStatus]);
+      if (nextStatus === 'inativo') {
+        await client.query('DELETE FROM sessions WHERE company_id = $1', [companyId]);
+      }
+      await client.query(
+        `INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
+         VALUES ($1, $2, $3, $4, 'company', $5, $5, $6, $7, $8, $9)`,
+        [
+          `aud-${crypto.randomUUID().slice(0, 12)}`,
+          actor.id,
+          actor.email,
+          nextStatus === 'inativo' ? 'DEACTIVATE_COMPANY' : 'REACTIVATE_COMPANY',
+          companyId,
+          `${nextStatus === 'inativo' ? 'Desativou' : 'Reativou'} a empresa "${company.name}".`,
+          JSON.stringify({ status: company.status }),
+          JSON.stringify({ status: nextStatus }),
+          ts,
+        ]
+      );
+    });
+
+    res.json({ ok: true, status: nextStatus, overview: await getAdminOverview() });
+  }
+);
+
+app.delete(
+  '/api/admin/companies/:companyId',
+  requireAuth,
+  requirePlatformAdmin,
+  async (req: AuthenticatedRequest, res) => {
+    const actor = req.auth!;
+    const companyId = String(req.params.companyId);
+    const confirmName = String(req.body?.confirmName ?? '').trim();
+
+    const company = await db
+      .prepare('SELECT id, name, plan FROM companies WHERE id = ?')
+      .get<{ id: string; name: string; plan: string }>(companyId);
+
+    if (!company) {
+      res.status(404).json({ error: 'Empresa não encontrada.' });
+      return;
+    }
+
+    if (confirmName.toLowerCase() !== company.name.trim().toLowerCase()) {
+      res.status(400).json({
+        error: 'Confirmação inválida: digite exatamente o nome da empresa para excluir.',
+      });
+      return;
+    }
+
+    const ts = nowIso();
+    await withTransaction(async (client) => {
+      await client.query('DELETE FROM sessions WHERE company_id = $1', [companyId]);
+      await client.query('DELETE FROM companies WHERE id = $1', [companyId]);
+      await client.query(
+        `INSERT INTO audit_logs (id, actor_user_id, actor_email, action, target_type, target_id, company_id, summary, old_data, new_data, created_at)
+         VALUES ($1, $2, $3, 'DELETE_COMPANY', 'company', $4, NULL, $5, $6, NULL, $7)`,
+        [
+          `aud-${crypto.randomUUID().slice(0, 12)}`,
+          actor.id,
+          actor.email,
+          companyId,
+          `Excluiu permanentemente a empresa "${company.name}" (${companyId}).`,
+          JSON.stringify({ id: company.id, name: company.name, plan: company.plan }),
+          ts,
+        ]
+      );
+    });
+
+    res.json({ ok: true, overview: await getAdminOverview() });
+  }
+);
 
 // Middleware de Vite / Static SPA
 async function startServer() {
